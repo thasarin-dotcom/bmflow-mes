@@ -739,7 +739,16 @@ table.reqo-table.xdense td { padding: 2px 4px; font-size: 10px; }
   @page reqoreport { size: A4 portrait; margin: 0; }
   #reqo-print-root .reqo-page { page: reqoreport; box-shadow: none; margin: 0; }
   table.reqo-table th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page pincprintreport { size: A4 portrait; margin: 14mm; }
+  #reqo-print-root .pincprint-doc { page: pincprintreport; }
 }
+/* เอกสาร "พิมพ์แจ้งซัพพลายเออร์" (ของรอเข้า) — ความยาวไม่คงที่ (กี่วันก็ได้ตามที่แพลนไว้จริง) จึงใช้คนละคลาสกับ
+   .reqo-page/.reqo-half (สูงตายตัว 148.5mm + overflow:hidden ออกแบบมาสำหรับเอกสารสั้นแน่นอนอย่างใบขอซื้อ/ใบเบิก
+   เท่านั้น — ถ้ามีมากกว่า 1 หน้าจะถูกตัดหายไปเงียบๆ ไม่ขึ้นหน้า 2 เลย เพราะ overflow:hidden ไม่ใช่แค่ page-break
+   ผู้ใช้เจอปัญหานี้ตรงๆ 2026-11-29 "ยังไม่ขึ้น ให้ A4 มีครบทุกวันที่แพลนรับ") ปล่อยให้ไหลข้ามหน้าได้ตามธรรมชาติ
+   ผ่าน @page ขนาด A4 + margin ปกติ ไม่บังคับความสูง ไม่ overflow:hidden — แต่ละวันยังกัน page-break-inside:avoid
+   ไว้เหมือนเดิม (กันหัววันขึ้นหน้าหนึ่งแต่ตารางลงหน้าสอง) */
+.pincprint-doc { font-family: 'Sarabun', sans-serif; color: #1e293b; font-size: 11px; width: 210mm; box-sizing: border-box; background: #fff; margin: 0 auto 10px; box-shadow: 0 2px 10px rgba(0,0,0,.4); padding: 10mm 14mm; }
 /* ใบเบิกผลิตแบบย่อ (ihist) — สรุปการเบิกวัตถุดิบ 1 MO ต่อ 1 ใบ สำหรับส่งบัญชีบันทึกข้อมูล (2026-10-03)
    A4 เต็มแผ่น แบ่งครึ่งบน/ล่าง ต้นฉบับ/สำเนา เหมือน .reqo-page/.reqo-half เป๊ะ (ผู้ใช้ขอ 2026-10-03 รอบสอง —
    เดิมทำหน้าเดียวไม่แบ่งครึ่งเพราะคิดว่าแค่สรุปให้บัญชีไม่ต้องเก็บสำเนา) เพิ่มช่องเซ็นผู้ตรวจสอบ/ผู้อนุมัติ
@@ -1568,7 +1577,7 @@ td.empty-cell { white-space: normal !important; }
 
   <!-- ═══════════════ MODAL: ของรอเข้า (ระบุวันที่/จำนวน) ═══════════════ -->
   <div class="modal fade" id="planIncModal" tabindex="-1" data-bs-backdrop="static">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl">
       <div class="modal-content">
         <div class="modal-header modal-header-brand">
           <h5 class="modal-title"><i class="fa-solid fa-truck-ramp-box me-2"></i>ของรอเข้า — ระบุวันที่เข้าและจำนวน</h5>
@@ -1584,15 +1593,26 @@ td.empty-cell { white-space: normal !important; }
             </div>
             <div class="small text-muted mt-1" id="pinc-pr-preview"></div>
           </div>
-          <div class="row g-2 align-items-end mb-3">
-            <div class="col-md-4"><label class="form-label small mb-1">วัตถุดิบ / แพ็คเกจจิ้ง</label><select id="pinc-rm" class="form-select form-select-sm" onchange="planIncRmChanged()"></select></div>
-            <div class="col-6 col-md-2"><label class="form-label small mb-1">วันที่เข้า</label><input type="date" id="pinc-date" class="form-control form-control-sm"></div>
-            <div class="col-6 col-md-2"><label class="form-label small mb-1">จำนวน <span id="pinc-unit" class="text-muted"></span></label><input type="number" min="0" step="any" id="pinc-qty" class="form-control form-control-sm"></div>
-            <div class="col-md-4"><label class="form-label small mb-1">อ้างอิงใบขอซื้อ (ถ้ามี)</label><select id="pinc-pr" class="form-select form-select-sm"><option value="">— ไม่อ้างอิง —</option></select></div>
-            <div class="col-md-5"><label class="form-label small mb-1">ซัพพลายเออร์ / หมายเหตุ</label><input id="pinc-note" class="form-control form-control-sm" placeholder="เช่น อ่างทอง ส่งรอบเช้า"></div>
-            <div class="col-auto"><button class="btn btn-sm btn-success" onclick="planIncAdd()"><i class="fa-solid fa-plus me-1"></i>เพิ่มนัดของเข้า</button></div>
+          <div class="border rounded p-2 mb-3" style="background:#f8fafc">
+            <div class="row g-2 align-items-end mb-2">
+              <div class="col-md-4"><label class="form-label small mb-1">วัตถุดิบ / แพ็คเกจจิ้ง</label><select id="pinc-rm" class="form-select form-select-sm" onchange="pincWizRmChanged()"></select></div>
+              <div class="col-md-3"><label class="form-label small mb-1">อ้างอิงใบขอซื้อ (ถ้ามี)</label><select id="pinc-pr" class="form-select form-select-sm"><option value="">— ไม่อ้างอิง —</option></select></div>
+              <div class="col-md-3"><label class="form-label small mb-1">ซัพพลายเออร์ / หมายเหตุ</label><input id="pinc-note" class="form-control form-control-sm" placeholder="เช่น อ่างทอง ส่งรอบเช้า"></div>
+              <div class="col-md-2"><label class="form-label small mb-1">ปัดจำนวนที่แนะนำขึ้นเป็น</label><select id="pincwiz-round" class="form-select form-select-sm" onchange="pincWizRecalcAll()"><option value="0">ไม่ปัด</option><option value="5">5</option><option value="10">10</option></select></div>
+            </div>
+            <div class="small text-muted mb-2 d-flex flex-wrap align-items-center gap-2" id="pincwiz-stock"></div>
+            <div class="small mb-2" id="pincwiz-pr-progress"></div>
+            <div id="pincwiz-rows"></div>
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="pincWizAddRound()"><i class="fa-solid fa-plus me-1"></i>เพิ่มรอบถัดไป (แบ่งส่งหลายวัน)</button>
+            <button type="button" class="btn btn-sm btn-success ms-1" onclick="pincWizSave()"><i class="fa-solid fa-floppy-disk me-1"></i>บันทึกนัดทั้งหมด</button>
+            <div class="small text-muted mt-2">กรอก "วันที่เข้า" + "จำนวน" ของแต่ละรอบ หรือจะกรอก "หรือพอผลิต (วัน)" แทนก็ได้ ระบบจะคำนวณจำนวนที่ต้องสั่งให้เอง
+            โดยหักยอดที่เหลือจากรอบก่อนหน้าแล้ว (ไม่สั่งซ้ำ) และข้ามวันที่ไม่มีแผนผลิต (เช่นวันอาทิตย์) ให้อัตโนมัติ — กด "เพิ่มรอบถัดไป" ระบบจะช่วยเดาวันที่ถัดไปให้ (วันแรกที่ของจะเริ่มขาด)</div>
           </div>
           <div class="small text-muted mb-2">ข้อมูลนี้ใช้วางแผนเท่านั้น ไม่เพิ่มสต็อกจริง — ตอนของมาถึงให้ไปบันทึกรับเข้าตามปกติ แล้วกด "รับแล้ว" ที่นัดนี้ · ถ้าอ้างใบขอซื้อ ระบบจะหักยอดค้างรับของใบนั้นออกไม่ให้นับซ้ำ</div>
+          <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
+            <div><label class="form-label small mb-1">พิมพ์แจ้งซัพพลายเออร์</label><select id="pinc-print-supplier" class="form-select form-select-sm" style="min-width:220px"><option value="">— เลือกซัพพลายเออร์ —</option></select></div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="pincPrintSupplier()"><i class="fa-solid fa-print me-1"></i>พิมพ์</button>
+          </div>
           <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
             <thead><tr><th>วันที่เข้า</th><th>รายการ</th><th class="text-end">จำนวน</th><th>PR</th><th>หมายเหตุ</th><th></th></tr></thead>
             <tbody id="pinc-body"></tbody>
@@ -10023,8 +10043,12 @@ async function prOpenForm(no) {
   const p = no ? _prData.find(x => x.PR_No === no) : null;
   document.getElementById('pr-date').value = p?.PRDate || todayStr();
   document.getElementById('pr-note').value = p?.Note || '';
+  // แก้ไข PR ที่ยังไม่อนุมัติ (ปุ่มแก้ไขโชว์เฉพาะสถานะ "รออนุมัติ") — ดึงคงเหลือสดใหม่มาโชว์/ใช้ตัดสินใจ แทนค่า
+  // QtyAtRequest ที่แช่แข็งไว้ตอนสร้าง PR ครั้งแรก (ค่านั้นยังคงอยู่ในประวัติ/ใบพิมพ์เหมือนเดิม ไม่กระทบ) — ถ้า
+  // วัตถุดิบนี้ไม่มีในสต็อกแล้ว (ถูกลบจาก Master) ใช้ค่าตอนขอเดิมแทน (2026-11-28)
+  const _prLiveStock = rmId => { const s = _stockRmCache.find(x => x.RM_ID === rmId); return s ? parseFloat(s.Qty) || 0 : null; };
   document.getElementById('pr-rows').innerHTML = (p?.lines || []).map(l => {
-    const stock = parseFloat(l.QtyAtRequest) || 0, min = parseFloat(l.MinStock) || 0, sups = _prSupplierOptions(l.RM_ID);
+    const live = _prLiveStock(l.RM_ID), stock = live != null ? live : (parseFloat(l.QtyAtRequest) || 0), min = parseFloat(l.MinStock) || 0, sups = _prSupplierOptions(l.RM_ID);
     return _prRowHTML({ rm: l.RM_ID, name: l.RM_Name || _rmName(l.RM_ID), unit: l.Unit, stock, min, sups, supplier: l.Supplier || '', cost: l.UnitCost ?? '', qty: l.RequestQty });
   }).join('');
   prCalcTotal();
@@ -10155,7 +10179,9 @@ function _prHalfHTML(p, copyLabel) {
   const n = p.lines.length, dense = n > 8, xd = n > 14, sups = _prSuppliers(p);
   const money = v => v.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const total = p.lines.reduce((s, l) => s + (l.UnitCost != null ? _prLineValue(l) : 0), 0), noPrice = p.lines.filter(l => l.UnitCost == null).length;
-  const trs = p.lines.map((l, i) => `<tr><td>${i + 1}</td><td class="reqo-item"><b>${esc(l.RM_ID)}</b> ${esc(l.RM_Name || '')}</td>
+  // เรียงตามรหัสวัตถุดิบ (ผู้ใช้ขอ 2026-11-29 "รหัสไม่เรียง") — เดิมเรียงตามลำดับที่เพิ่มในฟอร์ม ไม่ใช่ตามรหัส
+  const sortedLines = [...p.lines].sort((a, b) => (a.RM_ID || '').localeCompare(b.RM_ID || '', undefined, { numeric: true }));
+  const trs = sortedLines.map((l, i) => `<tr><td>${i + 1}</td><td class="reqo-item"><b>${esc(l.RM_ID)}</b> ${esc(l.RM_Name || '')}</td>
     <td>${_rmFmtQty(l.RequestQty)}</td><td>${esc(l.Unit || '')}</td><td class="reqo-item">${esc(l.Supplier || '')}</td>
     <td>${l.UnitCost != null ? (parseFloat(l.UnitCost) || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }) : ''}</td>
     <td>${l.UnitCost != null ? money(_prLineValue(l)) : ''}</td><td></td></tr>`).join('')
@@ -11554,6 +11580,15 @@ function _planSimDates(ln, start) {
   return out;
 }
 const _planSimDatesText = ds => ds.length > 1 ? ds.map(d => fmtDate(d)).join(', ') : fmtDate(ds[0]);
+// "จะพอผลิตกี่วัน" → จำนวนที่ต้องสั่ง: รวมยอดใช้ตามแผน (_planSim.usage เซ็ตโดย planSimCalc) ของวัตถุดิบนี้ (รวมรหัสซัพชื่อเดียวกัน)
+// นับจาก fromDate เป็นจำนวน "วันที่มีแผนผลิตจริง" nDays วัน (วันอาทิตย์ไม่มีแผนอยู่แล้วจึงข้ามอัตโนมัติ) — short = true ถ้าแผนมีข้อมูลไม่ถึง nDays วันที่ขอ
+function _planSimCoverageQty(rmId, fromDate, nDays) {
+  const key = _planSimKey(rmId), use = (_planSim.usage || {})[key] || {};
+  const dates = Object.keys(use).filter(d => d >= fromDate).sort();
+  const take = dates.slice(0, Math.max(1, Math.round(nDays) || 0));
+  const qty = take.reduce((s, d) => s + (use[d] || 0), 0);
+  return { qty, days: take.length, toDate: take.length ? take[take.length - 1] : null, short: take.length < (Math.round(nDays) || 0) };
+}
 function planSimCalc() {
   if (!_planSim.ready) return;
   const incBadge = document.getElementById('psim-inc-count');
@@ -11582,6 +11617,7 @@ function planSimCalc() {
   const overdueN = _planCache.filter(m => m.Status === 'วางแผน' && m.PlanDate && m.PlanDate < today).length;
   const resv = {};
   planned.forEach(m => { _planSimNeeds(m.FG_ID, parseFloat(m.PlanQty) || 0, resv); const tmp = {}; _planSimNeeds(m.FG_ID, parseFloat(m.PlanQty) || 0, tmp); addUsage(tmp, m.PlanDate || today); });
+  _planSim.usage = usage;   // เก็บไว้ใช้คำนวณ "จะพอผลิตกี่วัน" ตอนเพิ่ม/แบ่งนัดของเข้า (ของรอเข้า modal) — ดู _planSimCoverageQty
   const body = document.getElementById('psim-body'), sum = document.getElementById('psim-summary');
   const fgName = id => _fgMasterCache.find(f => f.FG_ID === id)?.FG_Name || id;
   // รายการ MO ที่นับอยู่ — พับเก็บไว้ (กดดูได้) แทนข้อความยาวๆ
@@ -11708,26 +11744,288 @@ function planSimCalc() {
 function planIncNoTable() {
   Swal.fire('ยังใช้ไม่ได้', 'แอดมินต้องรัน <code>migration_2026-11-14_rm_incoming_plan.sql</code> ใน Supabase ก่อน', 'info');
 }
+let _pincAllRms = [];   // รายการวัตถุดิบทั้งหมด (เรียงแล้ว) — ของเต็มสำหรับ pinc-rm ตอนไม่ได้เลือกใบขอซื้อ (ดู planIncPrPreview ตอนกรองแคบลง)
+function _pincRmOptionsHTML(rms) { return '<option value="">— เลือกรายการ —</option>' + rms.map(r => `<option value="${esc(r.RM_ID)}">${esc(r.RM_ID)} — ${esc(r.RM_Name)}${r.Supplier ? ' · ' + esc(r.Supplier) : ''}</option>`).join(''); }
 async function planIncOpen() {
   if (!_planSim.ready) await planSimLoad();
   if (_planSim.incDated === null) { planIncNoTable(); return; }
-  const rms = [..._rmMasterCache].sort((a, b) => (_BOM_CAT_ORDER[a.Category] ?? 9) - (_BOM_CAT_ORDER[b.Category] ?? 9) || String(a.RM_Name).localeCompare(String(b.RM_Name), 'th') || a.RM_ID.localeCompare(b.RM_ID, undefined, { numeric: true }));
-  document.getElementById('pinc-rm').innerHTML = '<option value="">— เลือกรายการ —</option>' + rms.map(r => `<option value="${esc(r.RM_ID)}">${esc(r.RM_ID)} — ${esc(r.RM_Name)}${r.Supplier ? ' · ' + esc(r.Supplier) : ''}</option>`).join('');
-  document.getElementById('pinc-date').value = '';
-  document.getElementById('pinc-qty').value = '';
+  _pincAllRms = [..._rmMasterCache].sort((a, b) => (_BOM_CAT_ORDER[a.Category] ?? 9) - (_BOM_CAT_ORDER[b.Category] ?? 9) || String(a.RM_Name).localeCompare(String(b.RM_Name), 'th') || a.RM_ID.localeCompare(b.RM_ID, undefined, { numeric: true }));
+  document.getElementById('pinc-rm').innerHTML = _pincRmOptionsHTML(_pincAllRms);
   document.getElementById('pinc-note').value = '';
-  planIncRmChanged();
+  pincWizRmChanged();
   document.getElementById('pinc-pr-date').value = '';
   planIncPrRefresh();
   planIncRender();
   bootstrap.Modal.getOrCreateInstance(document.getElementById('planIncModal')).show();
 }
-function planIncRmChanged() {
+// ── "เพิ่มนัดของเข้า" แบบหลายรอบ (ทยอยส่งหลายวัน) — ไล่คำนวณคงเหลือสะสมต่อเนื่องทีละรอบ พร้อมแนะนำวันที่/จำนวนรอบถัดไป (2026-11-28) ──
+let _pincWiz = { rows: [] };   // [{date, qty, days}] ร่างที่ยังไม่บันทึก ของวัตถุดิบที่เลือกอยู่ตอนนี้
+function pincWizReadRows() {
+  return [...document.querySelectorAll('#pincwiz-rows .pincwiz-row')].map(tr => ({
+    date: tr.querySelector('.pincwiz-date').value,
+    qty: parseFloat(tr.querySelector('.pincwiz-qty').value) || 0,
+    days: tr.querySelector('.pincwiz-days').value,
+  }));
+}
+// ไล่คำนวณคงเหลือสะสม (สต็อกตอนนี้ + รอบร่างตามลำดับที่กรอก) หักด้วยยอดใช้ตามแผนผลิตระหว่างทาง — คืน {date,qty,before,after} ต่อรอบ
+// before = คงเหลือก่อนรอบนี้มาถึง (ติดลบ = ขาดไปแล้วช่วงก่อนรอบนี้) · after = คงเหลือหลังรอบนี้ (before + qty)
+function _pincWizChain(rmId, rows) {
+  const key = _planSimKey(rmId), use = (_planSim.usage || {})[key] || {};
+  let bal = parseFloat(_stockRmCache.find(s => s.RM_ID === rmId)?.Qty) || 0, lastDate = todayStr();
+  return rows.map(r => {
+    if (!r.date) return { ...r, before: null, after: null };
+    Object.keys(use).filter(d => d >= lastDate && d < r.date).forEach(d => { bal -= use[d]; });
+    const before = bal;
+    bal += (r.qty || 0);
+    lastDate = r.date;
+    return { ...r, before, after: bal };
+  });
+}
+// จากยอด "คงเหลือก่อนรอบนี้" (startBal) หาจำนวนที่ต้องสั่งเพิ่มให้พอผลิต nDays วัน (วันที่มีแผนผลิตจริงเท่านั้น) นับจาก fromDate — หักยอดที่มีอยู่แล้วก่อน ไม่สั่งซ้ำ
+function _pincWizSuggestQty(rmId, startBal, fromDate, nDays) {
+  const key = _planSimKey(rmId), use = (_planSim.usage || {})[key] || {};
+  const dates = Object.keys(use).filter(d => d >= fromDate).sort().slice(0, Math.max(1, Math.round(nDays) || 0));
+  const needed = dates.reduce((s, d) => s + (use[d] || 0), 0);
+  const raw = Math.max(0, needed - Math.max(0, startBal || 0));
+  return { qty: raw, raw, needed, days: dates.length, dates, toDate: dates.length ? dates[dates.length - 1] : null, short: dates.length < (Math.round(nDays) || 0) };
+}
+// ย่อรายการวันที่ให้อ่านง่าย — ถ้าอยู่เดือน/ปีเดียวกันหมด โชว์แค่เลขวันคั่นด้วย , แล้วต่อท้ายด้วยเดือน/ปีครั้งเดียว
+// (เช่น "8, 9, 10 ธ.ค. 2569") ถ้าคาบเกี่ยวเดือน/ปี ใช้ fmtDate เต็มของแต่ละวันแทน
+function _pincWizDatesLabel(dates) {
+  if (!dates.length) return '';
+  const ym = d => d.slice(0, 7);
+  if (dates.every(d => ym(d) === ym(dates[0]))) {
+    const days = dates.map(d => parseInt(d.slice(8), 10)).join(', ');
+    return `${days} ${fmtDate(dates[dates.length - 1]).replace(/^\d+\s*/, '')}`;
+  }
+  return dates.map(d => fmtDate(d)).join(', ');
+}
+// จากยอดคงเหลือหลังรอบหนึ่ง (startBal) ไล่ตามแผนผลิตว่าพอถึงวันไหน (ก่อนติดลบ) — ใช้โชว์ hint รอบสุดท้าย + เดาวันที่รอบถัดไป
+// bal = คงเหลือ ณ สิ้นวัน toDate (วันสุดท้ายที่ยังพอ) — ถ้า toDate เป็น null (ขาดตั้งแต่วันแรก) bal = startBal เดิม
+function _pincWizCoverageFrom(rmId, fromDate, startBal) {
+  const key = _planSimKey(rmId), use = (_planSim.usage || {})[key] || {};
+  let bal = startBal, lastGoodBal = startBal, days = 0, toDate = null;
+  for (const d of Object.keys(use).filter(x => x >= fromDate).sort()) {
+    const next = bal - use[d];
+    if (next < -1e-9) break;
+    bal = next; lastGoodBal = bal; days++; toDate = d;
+  }
+  return { days, toDate, bal: lastGoodBal };
+}
+// "พอผลิต (วัน)" ของรอบนี้ควรนับวันผลิตที่ยัง "ไม่มีของรองรับ" เท่านั้น ไม่ใช่นับจากวันที่รอบนี้มาถึงตรงๆ เสมอไป —
+// ถ้าของจากรอบก่อนๆ (ที่สะสมมาเป็น r.before) ยังพอใช้ถึงวันไหนแล้ว ให้เริ่มนับวันถัดจากนั้น (กันนับวันซ้ำที่มีของ
+// รองรับอยู่แล้ว เช่นรอบ 2 มาวันเดียวกับที่รอบ 1 เผื่อไว้พอดี ควรนับวันผลิตถัดไป ไม่ใช่วันเดียวกับรอบ 1 ซ้ำ) —
+// ผู้ใช้ชี้ 2026-11-28 "รอบที่ 2 เข้าวันที่ 10 ก็ต้องใช้ผลิตของวันที่ 11,12 สิ" (ไม่ใช่ 10,11 แบบเดิม)
+function _pincWizEffectiveWindow(rmId, date, before) {
+  const cov = _pincWizCoverageFrom(rmId, date, before);
+  return cov.toDate ? { from: addDays(cov.toDate, 1), bal: cov.bal } : { from: date, bal: before };
+}
+function pincWizStockLine(rmId) {
+  const rm = _rmMasterCache.find(r => r.RM_ID === rmId), cat = rm?.Category, u = rm?.Unit || '';
+  const stock = parseFloat(_stockRmCache.find(s => s.RM_ID === rmId)?.Qty) || 0;
+  const existing = (_planSim.incDated || []).filter(e => e.RM_ID === rmId), tot = existing.reduce((s, e) => s + (parseFloat(e.Qty) || 0), 0);
+  const info = `สต็อกตอนนี้ <b>${_qtyFmtByCat(stock, cat)} ${esc(u)}</b>` + (existing.length ? ` · มีนัดของเข้าอยู่แล้ว ${existing.length} รอบ รวม ${_qtyFmtByCat(tot, cat)} ${esc(u)} (ไม่รวมในการคำนวณด้านล่าง — เผื่อไว้ด้วยตอนตัดสินใจจำนวน)` : ' · ยังไม่มีนัดของเข้า');
+  // ยอด "ใช้ตามแผนผลิต" ที่ใช้คำนวณ before/after ทั้งหมด มาจาก %Loss เฉลี่ยเหมือนกับหน้า "วางแผน/จำลอง" — โชว์สถานะ + ปุ่มสลับไว้ตรงนี้ด้วย
+  // กันคำนวณ "คงเหลือ" เพี้ยน (ดูเหลือเยอะเกินจริง) เพราะลืมติ๊ก "รวม %Loss เฉลี่ย" ไว้ (ของสดยิ่งเก็บนาน/เตรียมยิ่งเสียเพิ่ม ไม่ใช่แค่ตามสูตรเฉยๆ)
+  const lossBtns = `<span class="btn-group btn-group-sm" role="group">
+    <button type="button" id="pincwiz-btn-formula" class="btn btn-outline-secondary${_planSim.useLoss ? '' : ' active'}" onclick="pincWizSetLoss(false)">ตามสูตร</button>
+    <button type="button" id="pincwiz-btn-loss" class="btn btn-outline-primary${_planSim.useLoss ? ' active' : ''}" onclick="pincWizSetLoss(true)" title="ยอดใช้/วัน ÷ (1 − %Loss เฉลี่ยของรอบผลิตก่อนหน้า) — แนะนำสำหรับของสดที่เหี่ยว/เสียเพิ่มระหว่างเก็บ/เตรียม">รวม %Loss เฉลี่ย</button></span>`;
+  return `${info}<span class="ms-auto">${lossBtns}</span>` + (_planSim.useLoss ? '' : ' <span class="text-warning">(ยังไม่รวม %Loss — ของสดจริงอาจใช้มากกว่านี้ต่อวัน ทำให้ "คงเหลือ" ที่คำนวณด้านล่างดูเหลือเยอะเกินจริง)</span>');
+}
+function pincWizRmChanged() {
   const id = document.getElementById('pinc-rm').value, rm = _rmMasterCache.find(r => r.RM_ID === id);
-  document.getElementById('pinc-unit').textContent = rm ? `(${rm.Unit || ''})` : '';
   const prs = Object.keys(_planSim.incPr || {}).filter(k => k.slice(k.indexOf('|') + 1) === id);
   document.getElementById('pinc-pr').innerHTML = '<option value="">— ไม่อ้างอิง —</option>' + prs.map(k => { const no = k.slice(0, k.indexOf('|')); return `<option value="${esc(no)}">${esc(no)} · ค้างรับ ${_rmFmtQty(_planSim.incPr[k])}</option>`; }).join('');
   if (rm && !document.getElementById('pinc-note').value && rm.Supplier) document.getElementById('pinc-note').placeholder = rm.Supplier;
+  _pincWiz = { rows: id ? [{ date: '', qty: null, days: '' }] : [] };
+  pincWizRender();
+}
+// ยอด "ใช้ได้ในนี้" vs ยอดค้างรับของใบขอซื้อที่เลือกไว้ (ถ้ามี) — ผู้ใช้ขอ 2026-11-28 "แสดงด้วยว่าจากยอดรวม
+// เหลืออีกเท่าไหร่จะครบยอด PR" กันต้องไปนั่งบวกลบเองว่าร่างที่กำลังเพิ่มครบยอดที่ขอซื้อไว้หรือยัง
+function pincWizPrProgressHTML(rmId, rows) {
+  // ใช้ "อ้างอิงใบขอซื้อ" ของรอบ (pinc-pr) ก่อน เพราะเป็นค่าที่ผูกกับแถวที่กำลังจะบันทึกจริง (ตรงกับที่
+  // _pincWizBumpPrIfOver ใช้ตัดสินใจปรับยอด PR) — ถ้ายังไม่ได้เลือกไว้ fallback ไปใช้ตัวที่เลือกไว้ตอน "ดึงจากใบ
+  // ขอซื้อ" (pinc-pr-pick) แทน เดิมใช้แค่ pinc-pr-pick อย่างเดียว ทำให้ผู้ใช้ที่ไม่ได้แตะตัวนั้นเลย (แค่เลือก
+  // วัตถุดิบ+อ้างอิง PR ของรอบตรงๆ) ไม่เห็นแถบนี้เลย และ "เกินยอดค้างรับ" ก็เลยไม่เคยไปทริกเกอร์ปรับ PR อัตโนมัติ
+  // ให้เห็น (ผู้ใช้ทักว่า "ยอดขมิ้นที่เพิ่มไม่เห็นเปลี่ยนเลย" 2026-11-29)
+  const prNo = document.getElementById('pinc-pr')?.value || document.getElementById('pinc-pr-pick')?.value;
+  if (!rmId || !prNo) return '';
+  const pr = (_planSim.prList || []).find(p => p.no === prNo);
+  const line = pr && _planIncPrLines(pr).find(l => l.RM_ID === rmId);
+  if (!line) return '';
+  const rm = _rmMasterCache.find(r => r.RM_ID === rmId), cat = rm?.Category, u = rm?.Unit || '';
+  const draft = (rows || []).reduce((s, r) => s + (parseFloat(r.qty) || 0), 0);
+  const remain = line.left - draft;
+  const tail = remain > 1e-9 ? ` · <span class="text-warning">เหลืออีก ${_qtyFmtByCat(remain, cat)} ${esc(u)} ถึงจะครบ PR</span>`
+    : Math.abs(remain) <= 1e-9 ? ' · <span class="text-success">ครบยอด PR แล้ว ✓</span>'
+    : ` · <span class="text-danger">เกินยอดค้างรับ ${_qtyFmtByCat(-remain, cat)} ${esc(u)}</span>`;
+  return `<i class="fa-solid fa-file-invoice me-1"></i>ใบขอซื้อ ${esc(prNo)}: ค้างรับ ${_qtyFmtByCat(line.left, cat)} ${esc(u)} · จัดสรรในนี้แล้ว ${_qtyFmtByCat(draft, cat)} ${esc(u)}${tail}`;
+}
+function pincWizRender() {
+  const rmId = document.getElementById('pinc-rm').value, rm = _rmMasterCache.find(r => r.RM_ID === rmId);
+  document.getElementById('pincwiz-stock').innerHTML = rmId ? pincWizStockLine(rmId) : '';
+  document.getElementById('pincwiz-pr-progress').innerHTML = pincWizPrProgressHTML(rmId, _pincWiz.rows);
+  document.getElementById('pincwiz-rows').innerHTML = (_pincWiz.rows || []).map((r, i) => `
+    <div class="pincwiz-row border rounded p-2 mb-2" style="background:#fff">
+      <div class="row g-2 align-items-end">
+        <div class="col-auto"><span class="badge text-bg-secondary">รอบที่ ${i + 1}</span></div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1">วันที่เข้า</label><input type="date" class="form-control form-control-sm pincwiz-date" value="${esc(r.date || '')}" onchange="pincWizDaysChanged(${i})"></div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1">จำนวน ${rm ? `<small class="text-muted">(${esc(rm.Unit || '')})</small>` : ''}</label><input type="number" min="0" step="any" class="form-control form-control-sm pincwiz-qty" value="${r.qty ?? ''}" oninput="pincWizQtyChanged(${i})"></div>
+        <div class="col-6 col-md-3"><label class="form-label small mb-1">หรือพอผลิต (วัน)</label><input type="number" min="1" step="1" class="form-control form-control-sm pincwiz-days" value="${esc(r.days || '')}" placeholder="เช่น 3" oninput="pincWizDaysChanged(${i})"></div>
+        <div class="col-auto ms-auto"><button type="button" class="btn btn-sm btn-outline-danger" onclick="pincWizRemoveRound(${i})" title="ลบรอบนี้"><i class="fa-solid fa-xmark me-1"></i>ลบรอบนี้</button></div>
+      </div>
+      <div class="small pincwiz-hint mt-2 pt-2 border-top"></div>
+    </div>`).join('');
+  pincWizRenderHints(rmId, _pincWiz.rows);
+}
+function pincWizRenderHints(rmId, rows) {
+  if (!rmId) return;
+  document.getElementById('pincwiz-pr-progress').innerHTML = pincWizPrProgressHTML(rmId, rows);
+  const rm = _rmMasterCache.find(r => r.RM_ID === rmId), u = rm?.Unit || '', cat = rm?.Category;
+  const chain = _pincWizChain(rmId, rows), hints = document.querySelectorAll('#pincwiz-rows .pincwiz-hint');
+  // "คงเหลือก่อนรอบนี้มาถึง" = ยอด ณ ต้นวันที่รอบนี้ "ก่อนหักใช้ของวันนั้นเอง" (ของเข้าก่อนใช้ในวันเดียวกัน เหมือน
+  // หน้า "วางแผน/จำลอง" หลัก) — ถ้าวันที่รอบนี้มีแผนผลิตด้วย ยอดนี้จะรวม "ของที่จะถูกใช้ในวันเดียวกันนั้นเอง" อยู่
+  // ด้วยเสมอ ดูเหมือนเหลือเยอะทั้งที่จริงๆ กำลังจะถูกใช้หมดในวันนั้น — ผู้ใช้ถามซ้ำหลายรอบว่า "ทำไมเหลือ ต้องใกล้
+  // เคียง 0 สิ" เลยโชว์ "เหลือจริงสุทธิ" (หักใช้ของวันนั้นออกด้วย) กำกับไว้ให้เห็นชัดๆ ว่าใกล้ 0 จริงหรือไม่ (2026-11-28)
+  const _usageOnDate = d => ((_planSim.usage || {})[_planSimKey(rmId)] || {})[d] || 0;
+  // แต่ละข้อเท็จจริงเป็นคนละบรรทัด (ไม่ต่อกันด้วย → / · ยาวๆ) อ่านง่ายขึ้น — ผู้ใช้บ่นว่า "คำซ้อนกันเยอะมาก หน้าตา
+  // ใช้ยาก" (2026-11-28) — ย้ายโมดัลเป็น modal-xl + แต่ละรอบเป็นการ์ดมีเส้นคั่น hint ไว้ด้านล่างด้วย (ดู pincWizRender)
+  const _beforeLine = r => {
+    const useToday = _usageOnDate(r.date);
+    let line = `คงเหลือก่อนรอบนี้มาถึง: <b>${_qtyFmtByCat(r.before, cat)} ${esc(u)}</b>${r.before < -1e-9 ? ' <span class="text-danger">(ขาดแล้ว)</span>' : ''}`;
+    if (useToday > 0) {
+      const net = r.before - useToday;
+      line += `<div class="text-muted">(รวมของที่จะใช้วันนี้เอง ${_qtyFmtByCat(useToday, cat)} ${esc(u)} อยู่ด้วย — หักแล้วเหลือจริงสุทธิ <b>${_qtyFmtByCat(net, cat)}</b>${net < -1e-9 ? ' <span class="text-danger">(ไม่พอ!)</span>' : ''})</div>`;
+    }
+    return line;
+  };
+  chain.forEach((r, i) => {
+    const el = hints[i]; if (!el) return;
+    if (!r.date) { el.innerHTML = ''; return; }
+    if (!_planSim.usage) { el.innerHTML = '<span class="text-warning">ยังไม่มีข้อมูลแผนผลิต — กรอกจำนวนเองได้เลย</span>'; return; }
+    if (!(r.qty > 0)) {
+      el.innerHTML = `<div>${_beforeLine(r)}</div><div class="text-muted">กรอกจำนวนหรือ "พอผลิต (วัน)" เพื่อดูผลคำนวณ</div>`;
+      return;
+    }
+    const lines = [_beforeLine(r)];
+    // รอบที่ขับด้วย "พอผลิต (วัน)" — โชว์วิธีคิดเต็มๆ ว่าทำไมได้จำนวนที่สั่งเท่านี้ นับวันผลิตที่ "ยังไม่มีของรองรับ"
+    // เท่านั้น (ข้ามวันที่ของจากรอบก่อนๆ ยังพอใช้อยู่แล้ว — ดู _pincWizEffectiveWindow) กันนับซ้ำวันที่พอแล้ว
+    if (r.days) {
+      const eff = _pincWizEffectiveWindow(rmId, r.date, r.before);
+      const sug = _pincWizSuggestQty(rmId, eff.bal, eff.from, parseFloat(r.days));
+      if (sug.dates.length) {
+        const rounded = _pincWizApplyRoundStep(sug.raw), step = parseFloat(document.getElementById('pincwiz-round')?.value) || 0;
+        lines.push(`<b>พอผลิต ${esc(r.days)} วัน</b> = นับวันผลิต ${esc(_pincWizDatesLabel(sug.dates))} (ต้องการ ${_qtyFmtByCat(sug.needed, cat)} ${esc(u)})`
+          + ` − มีอยู่แล้ว ${_qtyFmtByCat(Math.max(0, eff.bal), cat)} = ต้องสั่งเพิ่ม ${_qtyFmtByCat(sug.raw, cat)}`
+          + (step > 0 && Math.abs(rounded - sug.raw) > 1e-6 ? ` → ปัดขึ้นเป็น ${step} → <b>${_qtyFmtByCat(rounded, cat)}</b>` : '') + ` ${esc(u)}`);
+      }
+    }
+    // "สะสมคงเหลือ" = ยอดรวมในคลัง (ของเดิม+ทุกรอบที่ผ่านมา) หลังรอบนี้ — คนละความหมายกับ "จำนวน" (ยอดสั่งแค่รอบนี้)
+    let last = `<b>สะสมคงเหลือหลังรอบนี้: ${_qtyFmtByCat(r.after, cat)} ${esc(u)}</b>`;
+    if (i === chain.length - 1) {
+      const cov = _pincWizCoverageFrom(rmId, r.date, r.after);
+      last += cov.toDate ? ` · พอถึง <b>${esc(fmtDate(cov.toDate))}</b> (${cov.days} วันผลิต)` : (r.after > 1e-9 ? ' · พอตลอดแผนผลิตที่วางไว้' : ' <span class="text-danger">ไม่พอเลย</span>');
+    }
+    lines.push(last);
+    el.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+  });
+}
+// ปัดจำนวนที่คำนวณแนะนำขึ้นเป็นเลขกลม (5/10 ตามที่เลือกใน #pincwiz-round) — ปัดขึ้นเท่านั้น (ไม่ปัดลง กันได้ไม่พอ)
+function _pincWizApplyRoundStep(qty) {
+  const step = parseFloat(document.getElementById('pincwiz-round')?.value) || 0;
+  return (step > 0 && qty > 0) ? Math.ceil(qty / step) * step : qty;
+}
+// แก้ "วันที่" หรือ "พอผลิต (วัน)" ของรอบ i — ถ้ามีทั้งคู่ คำนวณ "จำนวน" ให้ใหม่ (หักคงเหลือก่อนรอบนี้ + ปัดเลขกลมถ้าตั้งไว้)
+// แล้วทับช่องจำนวนเดิม (ตั้งใจให้ "พอผลิต (วัน)" เป็นตัวขับจำนวนตราบใดที่ยังมีค่าอยู่ — เลิกขับก็ลบช่องนี้ทิ้ง)
+function pincWizDaysChanged(i) {
+  const rmId = document.getElementById('pinc-rm').value;
+  if (!rmId) return;
+  const rowEl = document.querySelectorAll('#pincwiz-rows .pincwiz-row')[i];
+  const nVal = rowEl.querySelector('.pincwiz-days').value, dVal = rowEl.querySelector('.pincwiz-date').value;
+  if (nVal && dVal && _planSim.usage) {
+    const rows = pincWizReadRows(), chain = _pincWizChain(rmId, rows);
+    const before = chain[i]?.before ?? (parseFloat(_stockRmCache.find(s => s.RM_ID === rmId)?.Qty) || 0);
+    const eff = _pincWizEffectiveWindow(rmId, dVal, before);
+    const sug = _pincWizSuggestQty(rmId, eff.bal, eff.from, parseFloat(nVal));
+    rowEl.querySelector('.pincwiz-qty').value = Math.round(_pincWizApplyRoundStep(sug.qty) * 1000) / 1000;
+  }
+  pincWizRenderHints(rmId, pincWizReadRows());
+}
+// แก้ "จำนวน" ของรอบ i เองตรงๆ (ผู้ใช้พิมพ์ทับเลขที่ระบบแนะนำ) — ไม่คำนวณทับ แค่รีเฟรช hint ของทุกรอบใหม่
+function pincWizQtyChanged(i) {
+  const rmId = document.getElementById('pinc-rm').value;
+  if (!rmId) return;
+  pincWizRenderHints(rmId, pincWizReadRows());
+}
+// เปลี่ยนตัวเลือก "ปัดจำนวนขึ้นเป็น" — คำนวณจำนวนใหม่เฉพาะรอบที่ยังใช้ "พอผลิต (วัน)" ขับอยู่ (มีค่าในช่องนั้น)
+function pincWizRecalcAll() {
+  document.querySelectorAll('#pincwiz-rows .pincwiz-row').forEach((rowEl, i) => { if (rowEl.querySelector('.pincwiz-days').value) pincWizDaysChanged(i); });
+}
+// สลับ "ตามสูตร" / "รวม %Loss เฉลี่ย" (ตัวเดียวกับหน้า "วางแผน/จำลอง") จากในป๊อบอัพนี้ได้เลย — ปรับ _planSim.usage
+// ใหม่ทั้งก้อนแล้วรีเฟรช stock-line + คำนวณรอบที่ยังขับด้วย "พอผลิต (วัน)" ใหม่ตามยอดใช้/วันที่เปลี่ยนไป
+async function pincWizSetLoss(on) {
+  await planSimSetLoss(on);
+  const rmId = document.getElementById('pinc-rm').value;
+  document.getElementById('pincwiz-stock').innerHTML = rmId ? pincWizStockLine(rmId) : '';
+  pincWizRecalcAll();
+  pincWizRenderHints(rmId, pincWizReadRows());
+}
+function pincWizAddRound() {
+  const rmId = document.getElementById('pinc-rm').value;
+  if (!rmId) { Swal.fire('เลือกวัตถุดิบก่อน', '', 'warning'); return; }
+  const rows = pincWizReadRows(), chain = _pincWizChain(rmId, rows), last = chain[chain.length - 1];
+  let nextDate = '';
+  if (last?.date && _planSim.usage) {
+    const cov = _pincWizCoverageFrom(rmId, last.date, last.after);
+    // เผื่อเวลาเตรียม 1 วันก่อนของจะหมด (ผู้ใช้ขอ 2026-11-28 "ปกติเราจะเตรียม 1 วันก่อนเอาเข้าไลน์ผลิต") — เดาวันที่
+    // เป็น "วันสุดท้ายที่ยังพอใช้" (cov.toDate) เอง ไม่ใช่วันถัดไปที่จะเริ่มขาด (เท่ากับเข้าก่อนขาดจริง 1 วันเสมอ)
+    // cov.toDate เป็นวันที่มีแผนผลิตจริงอยู่แล้ว (มาจาก key ของ _planSim.usage) จึงไม่มีทางตรงกับวันอาทิตย์ ไม่ต้องเช็คซ้ำ
+    if (cov.toDate) nextDate = cov.toDate;
+  }
+  _pincWiz.rows = [...rows, { date: nextDate, qty: null, days: '' }];
+  pincWizRender();
+}
+function pincWizRemoveRound(i) {
+  const rows = pincWizReadRows();
+  rows.splice(i, 1);
+  _pincWiz.rows = rows.length ? rows : [{ date: '', qty: null, days: '' }];
+  pincWizRender();
+}
+// ถ้ายอดที่ร่างไว้รวมกันเกินยอดค้างรับของใบขอซื้อที่เลือกไว้ (ตั้งใจสั่งเพิ่มจากที่ขอไว้เดิม) ให้ขยับ RequestQty
+// ของใบนั้นขึ้นให้พอเองเลย ไม่ต้องไปแก้ใบขอซื้อแยกต่างหากแล้วดึงกลับมาใหม่ (ผู้ใช้ขอ 2026-11-28) — เพิ่มทันทีไม่รอ
+// อนุมัติซ้ำ (ผู้ใช้เลือกไว้) เพราะ PR ในรายการนี้อนุมัติแล้วทั้งหมดอยู่แล้ว (เกณฑ์เดียวกับที่ใช้ขึ้น dropdown)
+async function _pincWizBumpPrIfOver(rmId, draftQty, prNo) {
+  if (!prNo) return null;
+  const pr = (_planSim.prList || []).find(p => p.no === prNo);
+  const line = pr && _planIncPrLines(pr).find(l => l.RM_ID === rmId);
+  if (!line) return null;
+  const overage = draftQty - line.left;
+  if (!(overage > 1e-9)) return null;
+  const cur = await _sb.from('purchase_request_lines').select('Line_ID,RequestQty').eq('PR_No', prNo).eq('RM_ID', rmId).limit(1);
+  if (cur.error || !cur.data?.length) return null;
+  const newQty = (parseFloat(cur.data[0].RequestQty) || 0) + overage;
+  const upd = await _sb.from('purchase_request_lines').update({ RequestQty: newQty }).eq('Line_ID', cur.data[0].Line_ID);
+  if (upd.error) return null;
+  return { prNo, overage };
+}
+async function pincWizSave() {
+  const rmId = document.getElementById('pinc-rm').value;
+  if (!rmId) { Swal.fire('เลือกวัตถุดิบ', '', 'warning'); return; }
+  const rows = pincWizReadRows().filter(r => r.date && r.qty > 0);
+  if (!rows.length) { Swal.fire('ยังไม่มีรอบที่กรอกครบ', 'ต้องมีวันที่เข้าและจำนวน (มากกว่า 0) อย่างน้อย 1 รอบ', 'warning'); return; }
+  const prNo = document.getElementById('pinc-pr').value || null, note = document.getElementById('pinc-note').value.trim() || null;
+  const draftTotal = rows.reduce((s, r) => s + r.qty, 0);
+  // ช่อง "ซัพพลายเออร์ / หมายเหตุ" เป็นช่องเดียวรวมกัน — เก็บค่าเดียวกันลงทั้ง Supplier (ให้ dropdown "เลือก
+  // ซัพพลายเออร์" ตอนพิมพ์แจ้งซัพใช้ได้) และ Note (คงพฤติกรรมเดิมที่โชว์ในคอลัมน์ "หมายเหตุ" ของตารางด้านล่าง)
+  const payload = rows.map(r => ({ RM_ID: rmId, ExpectedDate: r.date, Qty: r.qty, PR_No: prNo, Supplier: note, Note: note, CreatedByName: _currentUser?.name || _currentUser?.email || null }));
+  const { error } = await _sb.from('rm_incoming_plan').insert(payload);
+  if (error) { Swal.fire('บันทึกไม่สำเร็จ', esc(error.message), 'error'); return; }
+  const bumped = await _pincWizBumpPrIfOver(rmId, draftTotal, prNo);
+  document.getElementById('pinc-note').value = '';
+  _pincWiz = { rows: [{ date: '', qty: null, days: '' }] };
+  await planSimReload(); planIncPrRefresh(); planIncRender(); pincWizRender();
+  Swal.fire({ toast: true, position: 'top-end', icon: 'success', showConfirmButton: false, timer: bumped ? 3800 : 2200,
+    title: `เพิ่มนัดของเข้า ${rows.length} รอบแล้ว` + (bumped ? ` · ปรับยอดขอซื้อใน ${esc(bumped.prNo)} เพิ่ม ${_rmFmtQty(bumped.overage)} อัตโนมัติ` : '') });
 }
 // ยอดค้างรับของแต่ละบรรทัด PR หลังหักนัดส่งที่ระบุวันและอ้าง PR+วัตถุดิบเดียวกันไปแล้ว (ไม่ให้ดึงซ้ำ)
 function _planIncPrLines(pr) {
@@ -11745,17 +12043,29 @@ function planIncPrRefresh() {
   if (keep && prs.some(x => x.p.no === keep)) sel.value = keep;
   planIncPrPreview();
 }
+// เลือกใบขอซื้อแล้ว กรอง "วัตถุดิบ / แพ็คเกจจิ้ง" (pinc-rm) ให้เหลือเฉพาะของใบนี้ — ไม่ต้องไล่หาเองในลิสต์ยาวๆ
+// ไม่เลือกใบ (เคลียร์) กลับไปใช้รายการเต็มเหมือนเดิม · ถ้าวัตถุดิบที่เลือกอยู่ไม่อยู่ในใบใหม่ ล้างค่าเลือกทิ้ง
 function planIncPrPreview() {
   const no = document.getElementById('pinc-pr-pick').value, pr = (_planSim.prList || []).find(p => p.no === no), el = document.getElementById('pinc-pr-preview');
-  if (!pr) { el.textContent = (_planSim.prList || []).length ? '' : 'ไม่มีใบขอซื้อที่อนุมัติแล้วและยังค้างรับ'; return; }
-  el.textContent = _planIncPrLines(pr).map(l => { const rm = _rmMasterCache.find(r => r.RM_ID === l.RM_ID); return `${rm?.RM_Name || l.RM_ID} ${_qtyFmtByCat(l.left, rm?.Category)} ${rm?.Unit || ''}`; }).join(' · ');
+  const rmSel = document.getElementById('pinc-rm'), keep = rmSel.value;
+  if (!pr) {
+    el.textContent = (_planSim.prList || []).length ? '' : 'ไม่มีใบขอซื้อที่อนุมัติแล้วและยังค้างรับ';
+    rmSel.innerHTML = _pincRmOptionsHTML(_pincAllRms);
+  } else {
+    const ls = _planIncPrLines(pr);
+    el.textContent = ls.map(l => { const rm = _rmMasterCache.find(r => r.RM_ID === l.RM_ID); return `${rm?.RM_Name || l.RM_ID} ${_qtyFmtByCat(l.left, rm?.Category)} ${rm?.Unit || ''}`; }).join(' · ');
+    rmSel.innerHTML = _pincRmOptionsHTML(_pincAllRms.filter(r => ls.some(l => l.RM_ID === r.RM_ID)));
+  }
+  if (keep && [...rmSel.options].some(o => o.value === keep)) { rmSel.value = keep; pincWizRender(); } else pincWizRmChanged();
 }
 async function planIncImportPr() {
   const no = document.getElementById('pinc-pr-pick').value, date = document.getElementById('pinc-pr-date').value;
   const pr = (_planSim.prList || []).find(p => p.no === no);
   if (!pr) { Swal.fire('เลือกใบขอซื้อ', '', 'warning'); return; }
   if (!date) { Swal.fire('ระบุวันที่เข้า', 'ใช้วันที่เดียวกันทุกรายการของใบ แก้แยกรายการได้ในตารางด้านล่างหลังดึง', 'warning'); return; }
-  const rows = _planIncPrLines(pr).map(l => ({ RM_ID: l.RM_ID, ExpectedDate: date, Qty: l.left, PR_No: pr.no, Note: l.supplier || null, CreatedByName: _currentUser?.name || _currentUser?.email || null }));
+  // เดิม Supplier ของแถวนี้ไม่เคยถูกบันทึกเลย (แค่ยัดชื่อซัพลง Note ไว้ให้เห็นในตาราง) ทำให้ dropdown "เลือก
+  // ซัพพลายเออร์" ตอนพิมพ์แจ้งซัพ (ดูหัวข้อด้านบน) ว่างเปล่าเสมอ — แก้เพิ่ม Supplier จริงด้วย คง Note ไว้เหมือนเดิม
+  const rows = _planIncPrLines(pr).map(l => ({ RM_ID: l.RM_ID, ExpectedDate: date, Qty: l.left, PR_No: pr.no, Supplier: l.supplier || null, Note: l.supplier || null, CreatedByName: _currentUser?.name || _currentUser?.email || null }));
   if (!rows.length) { Swal.fire('ไม่มีรายการค้างรับ', 'ใบนี้ถูกดึงเป็นนัดของเข้าครบแล้ว', 'info'); return; }
   const { error } = await _sb.from('rm_incoming_plan').insert(rows);
   if (error) { Swal.fire('ดึงไม่สำเร็จ', esc(error.message), 'error'); return; }
@@ -11777,11 +12087,29 @@ async function planIncSplit(id) {
   const rm = _rmMasterCache.find(r => r.RM_ID === e.RM_ID), q = parseFloat(e.Qty) || 0, u = rm?.Unit || '';
   const r = await Swal.fire({ title: 'แบ่งนัดส่ง', confirmButtonText: 'แบ่ง', showCancelButton: true, cancelButtonText: 'ยกเลิก',
     html: `<div class="text-start small mb-2"><b>${esc(rm?.RM_Name || e.RM_ID)}</b> นัดเข้า ${fmtDate(e.ExpectedDate)} จำนวน <b>${_qtyFmtByCat(q, rm?.Category)} ${esc(u)}</b></div>
-      <div class="text-start"><label class="form-label small mb-1">แยกไปเข้าอีกวัน จำนวน (${esc(u)})</label><input id="psp-q" type="number" min="0" step="any" class="form-control form-control-sm mb-2" placeholder="น้อยกว่า ${_qtyFmtByCat(q, rm?.Category)}">
-      <label class="form-label small mb-1">วันที่เข้าของส่วนที่แยก</label><input id="psp-d" type="date" class="form-control form-control-sm"></div>`,
+      <div class="text-start"><label class="form-label small mb-1">แยกไปเข้าอีกวัน จำนวน (${esc(u)})</label><input id="psp-q" type="number" min="0" step="any" class="form-control form-control-sm mb-2" placeholder="สูงสุด ${_qtyFmtByCat(q, rm?.Category)}" value="${q}">
+      <label class="form-label small mb-1">วันที่เข้าของส่วนที่แยก</label><input id="psp-d" type="date" class="form-control form-control-sm mb-2">
+      <label class="form-label small mb-1">หรือพอผลิต <span class="text-muted">(วัน นับจากวันที่เข้าด้านบน)</span></label><input id="psp-days" type="number" min="1" step="1" class="form-control form-control-sm" placeholder="เช่น 5" title="ใส่จำนวนวันผลิตที่อยากให้พอ ระบบจะคำนวณ &quot;จำนวน&quot; ให้เองจากแผนผลิต">
+      <div class="small text-muted mt-1" id="psp-days-hint"></div></div>`,
+    didOpen: () => {
+      const qEl = document.getElementById('psp-q'), dEl = document.getElementById('psp-d'), nEl = document.getElementById('psp-days'), hint = document.getElementById('psp-days-hint');
+      const recalc = () => {
+        const n = parseFloat(nEl.value), d = dEl.value;
+        if (!(n > 0) || !d) { hint.innerHTML = ''; return; }
+        if (!_planSim.usage) { hint.innerHTML = '<span class="text-warning">ยังไม่มีข้อมูลแผนผลิต — กรอกจำนวนเองได้เลย</span>'; return; }
+        const cr = _planSimCoverageQty(e.RM_ID, d, n);
+        if (!cr.days) { hint.innerHTML = '<span class="text-warning">ยังไม่มีแผนผลิต (MO) ตั้งแต่ ' + esc(fmtDate(d)) + ' สำหรับวัตถุดิบนี้ — กรอกจำนวนเองแทน</span>'; return; }
+        const useQty = Math.min(cr.qty, q);
+        qEl.value = Math.round(useQty * 1000) / 1000;
+        hint.innerHTML = `ตามแผนผลิต ${esc(fmtDate(d))} → ${esc(fmtDate(cr.toDate))} (${cr.days} วันที่มีผลิต) ต้องใช้ ${_qtyFmtByCat(cr.qty, rm?.Category)} ${esc(u)}`
+          + (cr.qty > q + 1e-9 ? ` <span class="text-warning">· เกินยอดที่เหลือ (${_qtyFmtByCat(q, rm?.Category)}) — เติมให้แค่เท่าที่มี</span>` : '')
+          + (cr.short ? ` <span class="text-warning">· แผนมีข้อมูลแค่ ${cr.days} วัน (ขอ ${n} วัน)</span>` : '');
+      };
+      nEl.addEventListener('input', recalc); dEl.addEventListener('change', recalc);
+    },
     preConfirm: () => {
       const q2 = parseFloat(document.getElementById('psp-q').value), d = document.getElementById('psp-d').value;
-      if (!(q2 > 0) || q2 >= q - 1e-9) { Swal.showValidationMessage(`จำนวนที่แยกต้องมากกว่า 0 และน้อยกว่า ${_qtyFmtByCat(q, rm?.Category)}`); return false; }
+      if (!(q2 > 0) || q2 > q + 1e-9) { Swal.showValidationMessage(`จำนวนที่แยกต้องมากกว่า 0 และไม่เกิน ${_qtyFmtByCat(q, rm?.Category)}`); return false; }
       if (!d) { Swal.showValidationMessage('ระบุวันที่เข้าของส่วนที่แยก'); return false; }
       return { q2, d };
     } });
@@ -11789,8 +12117,11 @@ async function planIncSplit(id) {
   const ins = await _sb.from('rm_incoming_plan').insert({ RM_ID: e.RM_ID, ExpectedDate: r.value.d, Qty: r.value.q2, Supplier: e.Supplier || null, PR_No: e.PR_No || null, Note: e.Note || null,
     CreatedByName: _currentUser?.name || _currentUser?.email || null }).select();
   if (ins.error) { Swal.fire('แบ่งไม่สำเร็จ', esc(ins.error.message), 'error'); return; }
-  const upd = await _sb.from('rm_incoming_plan').update({ Qty: q - r.value.q2 }).eq('Inc_ID', id);
-  if (upd.error) {   // ลดจำนวนนัดเดิมไม่สำเร็จ → ลบนัดใหม่ที่เพิ่งเพิ่ม ไม่ให้ยอดเบิ้ล
+  const remain = q - r.value.q2;
+  // ถ้าแยกหมดทั้งก้อน (เหลือ ~0) ลบนัดเดิมทิ้งแทนการอัปเดตเป็น 0 (กันแถวยอด 0 ค้างโชว์)
+  const upd = remain > 1e-9 ? await _sb.from('rm_incoming_plan').update({ Qty: remain }).eq('Inc_ID', id)
+                            : await _sb.from('rm_incoming_plan').delete().eq('Inc_ID', id);
+  if (upd.error) {   // แก้/ลบนัดเดิมไม่สำเร็จ → ลบนัดใหม่ที่เพิ่งเพิ่ม ไม่ให้ยอดเบิ้ล
     if (ins.data?.[0]) await _sb.from('rm_incoming_plan').delete().eq('Inc_ID', ins.data[0].Inc_ID);
     Swal.fire('แบ่งไม่สำเร็จ', esc(upd.error.message), 'error'); return;
   }
@@ -11804,6 +12135,11 @@ async function planIncSetDate(id, date) {
 }
 function planIncRender() {
   const rows = _planSim.incDated || [], today = todayStr();
+  // รายชื่อซัพพลายเออร์ที่มีนัดของเข้าอยู่ตอนนี้ — ไว้เลือกพิมพ์แจ้งเฉพาะรายนั้น (คงค่าที่เลือกไว้ถ้ายังอยู่ในลิสต์)
+  const supSel = document.getElementById('pinc-print-supplier'), supKeep = supSel.value;
+  const sups = [...new Set(rows.map(r => r.Supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+  supSel.innerHTML = '<option value="">— เลือกซัพพลายเออร์ —</option>' + sups.map(s => `<option value="${esc(s)}">${esc(s)} (${rows.filter(r => r.Supplier === s).length} รายการ)</option>`).join('');
+  if (supKeep && sups.includes(supKeep)) supSel.value = supKeep;
   document.getElementById('pinc-body').innerHTML = rows.length ? rows.map(e => {
     const rm = _rmMasterCache.find(r => r.RM_ID === e.RM_ID), over = e.ExpectedDate < today;
     return `<tr><td class="text-nowrap"><input type="date" class="form-control form-control-sm d-inline-block${over ? ' border-danger' : ''}" style="width:150px" value="${esc(e.ExpectedDate)}" onchange="planIncSetDate(${e.Inc_ID}, this.value)">${over ? ' <span class="text-danger small" title="เลยวันที่นัดแล้วยังไม่รับ">⚠</span>' : ''}</td>
@@ -11814,21 +12150,73 @@ function planIncRender() {
       <td class="text-nowrap"><button class="btn btn-sm btn-outline-primary me-1" onclick="planIncSplit(${e.Inc_ID})" title="แบ่งส่ง — แยกบางส่วนไปเข้าอีกวัน"><i class="fa-solid fa-code-branch me-1"></i>แบ่ง</button><button class="btn btn-sm btn-outline-success me-1" onclick="planIncSetStatus(${e.Inc_ID},'รับแล้ว')" title="ของมาถึงแล้ว (ไปบันทึกรับเข้าตามปกติ)">รับแล้ว</button><button class="btn btn-sm btn-outline-danger" onclick="planIncSetStatus(${e.Inc_ID},'ยกเลิก')" title="ยกเลิกนัดนี้"><i class="fa-solid fa-xmark"></i></button></td></tr>`;
   }).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">ยังไม่มีนัดของรอเข้า</td></tr>';
 }
-async function planIncAdd() {
-  const rm = document.getElementById('pinc-rm').value, date = document.getElementById('pinc-date').value, qty = parseFloat(document.getElementById('pinc-qty').value);
-  if (!rm) { Swal.fire('เลือกรายการ', '', 'warning'); return; }
-  if (!date) { Swal.fire('ระบุวันที่เข้า', '', 'warning'); return; }
-  if (!(qty > 0)) { Swal.fire('ระบุจำนวน', 'จำนวนต้องมากกว่า 0', 'warning'); return; }
-  const { error } = await _sb.from('rm_incoming_plan').insert({ RM_ID: rm, ExpectedDate: date, Qty: qty, PR_No: document.getElementById('pinc-pr').value || null,
-    Note: document.getElementById('pinc-note').value.trim() || null, CreatedByName: _currentUser?.name || _currentUser?.email || null });
-  if (error) { Swal.fire('บันทึกไม่สำเร็จ', esc(error.message), 'error'); return; }
-  document.getElementById('pinc-qty').value = ''; document.getElementById('pinc-note').value = '';
-  await planIncLoad(); planIncPrRefresh(); planIncRender(); planSimCalc();
-}
 async function planIncSetStatus(id, status) {
   const { error } = await _sb.from('rm_incoming_plan').update({ Status: status }).eq('Inc_ID', id);
   if (error) { Swal.fire('ไม่สำเร็จ', esc(error.message), 'error'); return; }
   await planIncLoad(); planIncPrRefresh(); planIncRender(); planSimCalc();
+}
+// ── พิมพ์แจ้งซัพพลายเออร์ (เลือก 1 รายต่อครั้ง) — บิลชั่วคราว ไม่ใช่เอกสารทางการ (ผู้ใช้ขอ 2026-11-29) ──
+// จัดกลุ่มตามวันที่เข้า แต่ละวันมีรายการ/จำนวน/ราคาต่อหน่วย/มูลค่า + รวมของวันนั้น ท้ายสุดรวมมูลค่าทั้งหมด
+// ราคา/หน่วย: ดึงจาก purchase_request_lines ของ PR ที่อ้างอิงก่อน (ตรงตามราคาที่ตกลงซื้อจริงของรอบนั้น) ถ้าไม่มี
+// (นัดที่ไม่ได้อ้าง PR) ใช้ราคาล่าสุดที่เคยรับเข้าของวัตถุดิบนั้นแทน (_prLatestPrice) — ไม่มีทั้งคู่ = "-" ไม่รวมยอด
+async function pincPrintSupplier() {
+  const supplier = document.getElementById('pinc-print-supplier').value;
+  if (!supplier) { Swal.fire('เลือกซัพพลายเออร์ก่อน', '', 'warning'); return; }
+  const rows = (_planSim.incDated || []).filter(e => (e.Supplier || '') === supplier);
+  if (!rows.length) { Swal.fire('ไม่มีนัดของเข้าของซัพพลายเออร์นี้', '', 'info'); return; }
+  const prNos = [...new Set(rows.map(r => r.PR_No).filter(Boolean))];
+  let prPriceMap = {};
+  if (prNos.length) {
+    const { data } = await _sb.from('purchase_request_lines').select('PR_No,RM_ID,UnitCost').in('PR_No', prNos);
+    (data || []).forEach(l => { if (l.UnitCost != null) prPriceMap[`${l.PR_No}|${l.RM_ID}`] = parseFloat(l.UnitCost); });
+  }
+  if (!Object.keys(_prLatestPrice || {}).length) await _prLoadLatestPrice();
+  const priceOf = r => prPriceMap[`${r.PR_No}|${r.RM_ID}`] ?? (r.RM_ID in _prLatestPrice ? parseFloat(_prLatestPrice[r.RM_ID]) : null);
+  document.getElementById('reqo-print-root').innerHTML = _pincPrintHTML(supplier, rows, priceOf);
+  document.body.classList.add('print-reqo');
+  const done = () => { document.body.classList.remove('print-reqo'); document.getElementById('reqo-print-root').innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+function _pincPrintHTML(supplier, rows, priceOf) {
+  const money = v => v.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const byDate = {};
+  rows.forEach(r => { (byDate[r.ExpectedDate] ||= []).push(r); });
+  const dates = Object.keys(byDate).sort();
+  let grand = 0, noPriceAny = false;
+  const dayBlocks = dates.map(d => {
+    const items = [...byDate[d]].sort((a, b) => a.RM_ID.localeCompare(b.RM_ID, undefined, { numeric: true }));
+    let daySum = 0;
+    const trs = items.map((r, i) => {
+      const rm = _rmMasterCache.find(x => x.RM_ID === r.RM_ID), price = priceOf(r), qty = parseFloat(r.Qty) || 0;
+      const line = price != null ? qty * price : null;
+      if (line != null) daySum += line; else noPriceAny = true;
+      return `<tr><td>${i + 1}</td><td class="reqo-item"><b>${esc(r.RM_ID)}</b> ${esc(rm?.RM_Name || '')}</td>
+        <td>${_qtyFmtByCat(qty, rm?.Category)}</td><td>${esc(rm?.Unit || '')}</td>
+        <td>${price != null ? price.toLocaleString('th-TH', { maximumFractionDigits: 2 }) : '-'}</td>
+        <td>${line != null ? money(line) : '-'}</td><td class="reqo-item">${esc(r.Note || '')}</td></tr>`;
+    }).join('');
+    grand += daySum;
+    // page-break-inside:avoid กัน header วันขึ้นหน้าหนึ่ง แต่ตารางถูกตัดไปอีกหน้า (ดูว่างเปล่าทั้งที่มีข้อมูลจริง
+    // — ผู้ใช้เจอ "ดึงข้อมูลมาไม่ครบ" ซึ่งจริงๆ เป็นแค่ตัดหน้ากระดาษกลางบล็อก ข้อมูลมีครบ แค่ render ไปอีกหน้า)
+    return `<div style="margin-bottom:14px;page-break-inside:avoid;break-inside:avoid">
+      <div style="font-weight:700;background:#f1f5f9;padding:4px 8px;border-radius:4px">${esc(fmtDateLong(d))} (${esc(new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'long' }))})</div>
+      <table class="reqo-table">
+        <thead><tr><th style="width:5%">ลำดับ</th><th>รายการ</th><th style="width:12%">จำนวน</th><th style="width:8%">หน่วย</th><th style="width:11%">ราคา/หน่วย</th><th style="width:13%">มูลค่า (บาท)</th><th style="width:12%">หมายเหตุ</th></tr></thead>
+        <tbody>${trs}<tr><td colspan="5" style="text-align:right"><b>รวมของวันนี้</b></td><td><b>${money(daySum)}</b></td><td></td></tr></tbody>
+      </table>
+    </div>`;
+  }).join('');
+  return `<div class="pincprint-doc">
+    <div class="reqo-head">
+      <div class="reqo-head-left"><img src="assets/logo-blooming.webp" alt="Blooming Company Limited"><div class="reqo-company"><b>Blooming Company Limited</b><br>BLM Herbal — Raw Material Warehouse</div></div>
+      <div><div class="reqo-title">ใบแจ้งนัดส่งของ<span class="reqo-copy-label">ชั่วคราว</span><div style="font-size:11px;font-weight:600;color:#64748b">Delivery Schedule (Provisional)</div></div><div class="reqo-no">Supplier: ${esc(supplier)}</div></div>
+    </div>
+    <div class="reqo-meta"><div><span class="lbl">พิมพ์เมื่อ</span>${fmtDateLong(todayStr())}</div><div><span class="lbl">Supplier</span>${esc(supplier)}</div></div>
+    ${dayBlocks}
+    <div style="text-align:right;font-size:15px;margin-top:8px"><b>รวมทั้งหมด (บาท)</b> ${money(grand)}${noPriceAny ? ' <span style="font-weight:400;color:#64748b;font-size:12px">(บางรายการไม่มีราคา ยังไม่รวม)</span>' : ''}</div>
+    <div class="reqo-note-box"><b>หมายเหตุ:</b> เอกสารนี้เป็นเอกสารแจ้งแผนนัดส่งเบื้องต้นเท่านั้น ไม่ใช่ใบสั่งซื้อ/ใบยืนยันราคาอย่างเป็นทางการ</div>
+  </div>`;
 }
 // เปิดป๊อบอัพวางแผน (ใส่สินค้า/แบทต่อวัน/จำนวนวัน) — ตารางประมาณการวัตถุดิบอยู่ที่การ์ดด้านล่างปฏิทิน อัปเดตตามทันที
 async function planSimOpen() {
@@ -13076,16 +13464,17 @@ function _issueHistRenderCards() {
     return [g.moId, fg?.FG_Name, mo?.Lot, ...g.rows.flatMap(h => [h.RM_ID, _issueHistItemName(h, rmMap, fgMap)])]
       .filter(Boolean).join(' ').toLowerCase().includes(q);
   });
-  _issueHistGroupsCache = filtered;
   // "รอบที่ N" (ผู้ใช้ขอ 2026-11-27): MO คนละใบที่ผลิตสินค้าเดียวกัน + Lot เดียวกัน (ผลิตหลายรอบในวันเดียว/
   // ต่อเนื่องกัน) หน้าตาเหมือนกันแยกไม่ออก — ไล่หา MO ที่ (FG_ID, Lot) ซ้ำกันจาก groups ทั้งหมด (ไม่ใช่แค่ที่
   // กรองค้นหาไว้ กันเลขรอบเปลี่ยนไปมาเวลาพิมพ์ค้นหา) เรียงตามรหัส MO (เลขรันตามลำดับสร้างอยู่แล้ว) ให้รอบที่ 1
   // คือ MO ที่สร้างก่อน ไม่ติดป้ายเลยถ้ามีแค่ MO เดียวที่ใช้ (FG_ID, Lot) คู่นั้น (กันป้ายรกตาตอนไม่จำเป็น)
   const _issueHistRound = {};
+  const _issueHistDate = {};   // moId -> วันที่เบิกเก่าสุดในกลุ่ม (เหมือน `first` ด้านล่าง) ใช้จัดลำดับการ์ดด้วย
   {
     const byKey = {};
     groups.forEach(g => {
       const mo = _planCache.find(m => m.MO_ID === g.moId);
+      _issueHistDate[g.moId] = g.rows.reduce((min, r) => (!min || (r.IssueDate && r.IssueDate < min)) ? r.IssueDate : min, null);
       if (!mo?.Lot) return;
       const key = `${mo.FG_ID}|${mo.Lot}`;
       (byKey[key] = byKey[key] || []).push(mo.MO_ID);
@@ -13096,6 +13485,22 @@ function _issueHistRenderCards() {
         .forEach((id, i) => { _issueHistRound[id] = i + 1; });
     });
   }
+  // เรียงการ์ด (ผู้ใช้ขอ 2026-11-28 "ซอสตาม Lot รอบที่ และวันที่ วันที่ล่าสุดอยู่บน") — เดิมใช้ลำดับ "เจอ MO นี้
+  // ครั้งแรกตอนไหน" จาก _issueHistCache (เรียงตาม IssueDate ใหม่→เก่าทั้งก้อน) ซึ่งเพี้ยนได้เวลามีแถว -PR- (ตัด
+  // ตอนบันทึกผลิต) วันที่ล่าสุดของ MO ใด MO หนึ่งแทรกเข้ามาก่อน MO อื่นที่จริงๆ เบิกทีหลัง (เช่นรอบที่ 1 โผล่เหนือ
+  // รอบที่ 2 ของ Lot เดียวกัน) — เรียงใหม่ให้ชัดเจน 3 ชั้น: Lot (ใหม่กว่าอยู่บน, Lot เป็นรหัสวันที่อยู่แล้วเรียง
+  // string แบบ numeric ได้), รอบที่ (รอบหลังอยู่บน), แล้วค่อยวันที่เบิกจริง (ใหม่กว่าอยู่บน) เป็นตัวตัดสินสุดท้าย
+  filtered.sort((ga, gb) => {
+    const moA = _planCache.find(m => m.MO_ID === ga.moId), moB = _planCache.find(m => m.MO_ID === gb.moId);
+    const lotA = moA?.Lot || '', lotB = moB?.Lot || '';
+    if (lotA !== lotB) return lotB.localeCompare(lotA, undefined, { numeric: true });
+    const rA = _issueHistRound[ga.moId] || 0, rB = _issueHistRound[gb.moId] || 0;
+    if (rA !== rB) return rB - rA;
+    const dA = _issueHistDate[ga.moId] || '', dB = _issueHistDate[gb.moId] || '';
+    if (dA !== dB) return dB.localeCompare(dA);
+    return gb.moId.localeCompare(ga.moId, undefined, { numeric: true });
+  });
+  _issueHistGroupsCache = filtered;
   const isAdmin = _hasRole('admin');   // ต้นทุน/ราคา = ข้อมูลอ่อนไหวเรื่องเงิน เห็นได้เฉพาะแอดมิน (ผู้ใช้ขอ 2026-10-31)
   document.getElementById('issueHistCards').innerHTML = filtered.map((g, gi) => {
     const mo = _planCache.find(m => m.MO_ID === g.moId);
