@@ -15571,11 +15571,14 @@ async function prodRecordPrint(id, combined = false) {
   // ทุกแถวดะ: วัสดุ "ตัดตอนบันทึกผลิต" (DeductAtProd) ใช้ยอดจริงที่บันทึกไว้ (คำนวณแยกต่อรหัสอยู่แล้วตอนบันทึก
   // ผลิต) ส่วนวัสดุ Bulk (เบิกรวมไว้ก่อน ใช้ร่วมกับรหัสอื่นในรุ่นเดียวกัน) คิดส่วนแบ่งของรหัสนี้เองจากสูตร ×
   // ผลิตได้สุทธิของรหัสนี้ (h.QtyProduced) ตรงกับยอดที่โชว์ในหน้า "บันทึกผลิต" ตอนกรอก ไม่ใช่ยอดเบิกรวมที่แชร์
-  const bomForFg = _bomCache.filter(b => b.FG_ID === base.FG_ID && b.MatType !== 'FG');
+  // รวม BOM ที่ MatType='FG' ด้วย (ชุดของขวัญ/แอสเซมบลีที่ประกอบจากสินค้า FG อื่น เช่น "น้องลูกประคบ -Give-Away"
+  // ที่เบิกสินค้า FG สำเร็จรูปอื่นมาแพ็ครวม — ก่อนหน้านี้กรองออกไปเลย ทำให้ "เอกสารบันทึกผลิต" โชว์วัตถุดิบไม่ครบ
+  // ทั้งที่หน้า "ประวัติการเบิกวัตถุดิบ" ของ MO เดียวกันมีรายการ "สินค้า FG" เบิกไปจริง 2026-11-30)
+  const bomForFg = _bomCache.filter(b => b.FG_ID === base.FG_ID);
   const iss = bomForFg.map(b => {
     const matched = (issAll || []).filter(r => r.RM_ID === b.RM_ID);
     let lotAlloc = _mergeLotAllocJs(matched.flatMap(r => Array.isArray(r.LotAlloc) ? r.LotAlloc : []));
-    const isDed = _isDeductAtProd(b.RM_ID);
+    const isDed = b.MatType === 'FG' ? true : _isDeductAtProd(b.RM_ID);   // ส่วนประกอบ FG เบิกจริงเสมอ ไม่มีสูตร "Bulk ตามส่วนแบ่ง"
     const qty = isDed
       ? matched.reduce((s, r) => s + (parseFloat(r.QtyIssued) || 0), 0)
       : (parseFloat(b.QtyPerUnit) || 0) * (h.QtyProduced || 0);
@@ -15588,7 +15591,7 @@ async function prodRecordPrint(id, combined = false) {
       const ratio = totalIssued > 0 ? qty / totalIssued : 0;
       lotAlloc = lotAlloc.map(a => ({ ...a, qty: Math.round((parseFloat(a.qty) || 0) * ratio * 10000) / 10000 }));
     }
-    return { RM_ID: b.RM_ID, Unit: b.Unit || rmMap[b.RM_ID]?.Unit, QtyIssued: qty, LotAlloc: lotAlloc };
+    return { RM_ID: b.RM_ID, MatType: b.MatType, Unit: b.Unit || (b.MatType === 'FG' ? _fgMasterCache.find(f => f.FG_ID === b.RM_ID)?.Unit : rmMap[b.RM_ID]?.Unit), QtyIssued: qty, LotAlloc: lotAlloc };
   }).filter(Boolean);
   if (combined) {
     // ใบรวมส่งบัญชี (ผู้ใช้ขอ 2026-11-06) — A4 แผ่นเดียว: ครึ่งบน = เอกสารบันทึกผลิต · ครึ่งล่าง = เอกสารรับสินค้าสำเร็จรูปเข้าคลัง 13 (สรุปรวม) ของล็อตเดียวกัน
@@ -15623,23 +15626,31 @@ function _prpHalfHTML(h, fg, fgRecv, iss, rmMap, copyLabel) {
   const recvRows = [...fgRecv].sort((a, b) => (a.ReceiveDate || '').localeCompare(b.ReceiveDate || ''));
   const recvStatus = !recvRows.length ? 'ยังไม่รับเข้าคลัง' : fmtDate(recvRows[recvRows.length - 1].ReceiveDate);
   // รายการวัตถุดิบที่เบิกไป — เรียงตามรหัส แยกกลุ่มวัตถุดิบก่อนแพ็คเกจจิ้งเสมอ เหมือน _issueHistHalfHTML เป๊ะ
+  // ส่วนประกอบที่เป็นสินค้า FG อื่น (MatType='FG' — ชุดของขวัญ/แอสเซมบลี) ไม่มีใน rmMap เรียงท้ายสุดเสมอ
+  // (ตัวเดียวกับ _bomLineSortKey ที่ใช้ตอนแก้ BOM — sortKey 99)
   const sortedIss = [...iss].sort((a, b) => {
-    const catA = rmMap[a.RM_ID]?.Category || 'วัตถุดิบ', catB = rmMap[b.RM_ID]?.Category || 'วัตถุดิบ';
-    return (_BOM_CAT_ORDER[catA] ?? 9) - (_BOM_CAT_ORDER[catB] ?? 9)
+    const catA = a.MatType === 'FG' ? null : (rmMap[a.RM_ID]?.Category || 'วัตถุดิบ'), catB = b.MatType === 'FG' ? null : (rmMap[b.RM_ID]?.Category || 'วัตถุดิบ');
+    return ((a.MatType === 'FG' ? 99 : _BOM_CAT_ORDER[catA]) ?? 9) - ((b.MatType === 'FG' ? 99 : _BOM_CAT_ORDER[catB]) ?? 9)
       || String(a.RM_ID).localeCompare(String(b.RM_ID), undefined, { numeric: true });
   });
-  // ตาราง 1 = วัตถุดิบ + แพ็คเกจจิ้ง · ตาราง 2 (ต่อท้าย แยกชัดเจน) = วัสดุสิ้นเปลือง — มีคอลัมน์ "ประเภท" (ผู้ใช้ขอ 2026-11-06)
+  // ตาราง 1 = วัตถุดิบ + แพ็คเกจจิ้ง + สินค้า FG ที่ประกอบด้วย · ตาราง 2 (ต่อท้าย แยกชัดเจน) = วัสดุสิ้นเปลือง — มีคอลัมน์ "ประเภท" (ผู้ใช้ขอ 2026-11-06)
   const mkRows = (list) => list.map((r, i) => {
-    const rCat = rmMap[r.RM_ID]?.Category;
-    return `<tr><td>${i + 1}</td><td class="prp-item">${esc(_acctCode(r.RM_ID))} —${esc(rmMap[r.RM_ID]?.RM_Name || r.RM_ID)}</td>
-      <td>${esc(catLabel(rCat || 'วัตถุดิบ'))}</td>
+    const isFg = r.MatType === 'FG', rCat = isFg ? null : rmMap[r.RM_ID]?.Category;
+    const name = isFg ? _fgName(r.RM_ID) : (rmMap[r.RM_ID]?.RM_Name || r.RM_ID);
+    // คอลัมน์ "ประเภท" เดิม (วัตถุดิบ/แพ็คเกจจิ้ง/สินค้า FG) เปลี่ยนเป็นโชว์ "คลัง" แทน — ผู้ใช้ขอ 2026-11-30 "ไม่ต้อง
+    // ใส่แบดบอกประเภทที่ชื่อแล้ว ให้ใส่ว่าแต่ละตัวมาจากคลังไหนแทน" ใช้ค่าคงที่เดียวกับที่เอกสาร FI/TI/MI ใช้อยู่แล้ว
+    // (WAREHOUSE_LABEL/FG_WAREHOUSE_LABEL — ไม่ใช่ query ที่เก็บจริงต่อล็อต เอกสารอื่นในระบบก็ใช้ระดับนี้เหมือนกัน)
+    return `<tr><td>${i + 1}</td><td class="prp-item">${esc(_acctCode(r.RM_ID))} —${esc(name)}</td>
+      <td>${esc(isFg ? FG_WAREHOUSE_LABEL : WAREHOUSE_LABEL)}</td>
       <td class="prp-qty-num">${_qtyFmtByCat(r.QtyIssued, rCat)}</td>
       <td class="prp-unit">${esc(r.Unit || '')}</td>
       <td class="prp-item">${Array.isArray(r.LotAlloc) && r.LotAlloc.length ? _lotAllocText(r.LotAlloc, CAT_RAW_ALL.includes(rCat) ? _rmFmtQty : _bomFmtQty, false) : '-'}</td></tr>`;
   }).join('');
-  const mainIss = sortedIss.filter(r => (rmMap[r.RM_ID]?.Category) !== CAT_CONS), consIss = sortedIss.filter(r => (rmMap[r.RM_ID]?.Category) === CAT_CONS);
+  const mainIss = sortedIss.filter(r => r.MatType !== 'FG' && (rmMap[r.RM_ID]?.Category) !== CAT_CONS)
+    .concat(sortedIss.filter(r => r.MatType === 'FG')),
+    consIss = sortedIss.filter(r => r.MatType !== 'FG' && (rmMap[r.RM_ID]?.Category) === CAT_CONS);
   const issRows = mkRows(mainIss), consRows = mkRows(consIss);
-  const tHead = (first) => `<thead><tr><th style="width:5%">ลำดับ</th><th style="width:33%">${first}</th><th style="width:13%">ประเภท</th><th style="width:12%">จำนวนเบิก</th><th style="width:8%">หน่วย</th><th style="width:29%">ล็อตที่ตัด</th></tr></thead>`;
+  const tHead = (first) => `<thead><tr><th style="width:5%">ลำดับ</th><th style="width:33%">${first}</th><th style="width:18%">คลัง</th><th style="width:12%">จำนวนเบิก</th><th style="width:8%">หน่วย</th><th style="width:24%">ล็อตที่ตัด</th></tr></thead>`;
   const nRows = sortedIss.length + (consIss.length ? 2 : 0);   // ตารางที่สองกินที่เพิ่มอีก ~2 แถว (หัวข้อ + หัวตาราง)
   const dense = nRows > 6, xd = nRows > 14;
   const tCls = `prp-table${dense ? ' dense' : ''}${nRows > 10 ? ' d11' : ''}${nRows > 13 ? ' d14' : ''}${xd ? ' xdense' : ''}`;
