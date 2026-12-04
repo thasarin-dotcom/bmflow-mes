@@ -3121,19 +3121,11 @@ td.empty-cell { white-space: normal !important; }
             <label class="form-label">Lot จากผู้ผลิต</label>
             <input id="rcv-mfglot" class="form-control" placeholder="เลข Lot ที่ซัพพลายเออร์/ผู้ผลิตติดมา (ถ้ามี)">
           </div>
-          <div class="col-md-3">
-            <label class="form-label">จำนวนภาชนะ</label>
-            <input id="rcv-containers" type="number" min="0" step="1" class="form-control" placeholder="ถุง/กล่อง" oninput="rcvWpcHint()">
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">น้ำหนัก/ภาชนะ</label>
-            <div class="input-group">
-              <input id="rcv-wpc" type="number" min="0" step="any" class="form-control" placeholder="เช่น 5" oninput="rcvWpcHint()">
-              <span class="input-group-text" id="rcv-wpc-unit">—</span>
-            </div>
-          </div>
-          <div class="col-12" style="margin-top:-.4rem">
-            <div class="form-text" style="font-size:.72rem" id="rcv-cont-hint">ใช้กำหนดจำนวนป้าย Released ตอน QC พิมพ์ (ภาชนะ + 2) และ Remark บนป้าย (น้ำหนัก/ภาชนะ) · แก้หลังบันทึกไม่ได้จากฟอร์มนี้</div>
+          <div class="col-12">
+            <label class="form-label">จำนวนภาชนะ / น้ำหนักต่อภาชนะ <span class="text-muted small">(เพิ่มได้หลายกลุ่ม ถ้าน้ำหนักไม่เท่ากันทุกภาชนะ — ยอดรวมต้องไม่เกินจำนวนที่รับทั้งหมด)</span></label>
+            <div id="rcv-cont-rows"></div>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="rcv-cont-add-btn" onclick="rcvContAddGroup()"><i class="fa-solid fa-plus me-1"></i>เพิ่มกลุ่ม</button>
+            <div class="form-text" style="font-size:.72rem" id="rcv-cont-hint">ใช้กำหนดจำนวนป้าย Released ตอน QC พิมพ์ (รวมภาชนะ + 2) และ Remark บนป้าย (น้ำหนัก/ภาชนะ แยกตามกลุ่ม) · แก้หลังบันทึกไม่ได้จากฟอร์มนี้</div>
           </div>
           <div class="col-md-6">
             <label class="form-label">วันที่ผลิต (ถ้ามี)</label>
@@ -7849,8 +7841,7 @@ function receivedOpenForm(editId) {
   sup.value = row ? (row.Supplier || '') : '';
   lot.value = row ? (row.Lot || '') : '';
   g('rcv-mfglot').value = row ? (row.MfgLot || '') : '';
-  g('rcv-containers').value = row?.Containers ?? ''; g('rcv-containers').disabled = !!row;   // แก้ไขใบเดิมไม่ได้ผ่านคำขอแก้ไข (ไม่อยู่ในรายการช่องที่แก้ได้)
-  g('rcv-wpc').value = row?.WeightPerContainer ?? ''; g('rcv-wpc').disabled = !!row;
+  rcvContInit(row);   // แก้ไขใบเดิมไม่ได้ผ่านคำขอแก้ไข (ไม่อยู่ในรายการช่องที่แก้ได้) — row มีค่า = โชว์อ่านอย่างเดียว
   g('rcv-harvest').value = row ? (row.HarvestDate || '') : todayStr();
   g('rcv-receive').value = row ? (row.ReceiveDate || '') : todayStr();
   g('rcv-exp').value = row ? (row.ExpDate || '') : '';
@@ -7941,15 +7932,71 @@ function rcvRmKey(e) {
     e.preventDefault(); e.stopPropagation(); rcvRmHideSuggest();   // Esc ปิดแค่รายการแนะนำ ไม่ปิดฟอร์ม
   }
 }
-// เลือกรายการ (id = null → ล้าง) · keepText = ไม่ลบข้อความที่ผู้ใช้กำลังพิมพ์
-// ช่วยดูน้ำหนัก/ภาชนะ: ถ้ากรอกจำนวนรวม + จำนวนภาชนะ แต่ยังไม่กรอกน้ำหนัก/ภาชนะ → แสดงค่าเฉลี่ยให้ดู (ไม่ใส่ให้เอง เพราะภาชนะอาจหนักไม่เท่ากัน)
+// ── "จำนวนภาชนะ / น้ำหนักต่อภาชนะ" แบบหลายกลุ่ม (ผู้ใช้ขอ 2026-12-04 "บางทีมาไม่เท่ากันทุกภาชนะ แต่ยอดรวมต้อง
+// ไม่เกินยอดรับทั้งหมด") — แต่ละกลุ่ม = {count, weight} รวมกันแล้วต้อง ≤ "จำนวน" (rcv-qty) ที่กรอกไว้ด้านบน
+// แทนที่ของเดิมที่มีแค่คู่เดียว (รุ่น rcv-containers/rcv-wpc) สมมุติว่าทุกภาชนะหนักเท่ากันเสมอ
+function _rcvContRowHTML(count, weight, readOnly) {
+  const dis = readOnly ? ' disabled' : '';
+  return `<div class="row g-2 align-items-end mb-2 rcv-cont-row">
+    <div class="col-4"><label class="form-label small mb-1">จำนวนภาชนะ</label><input type="number" min="0" step="1" class="form-control form-control-sm rcv-cont-n" placeholder="ถุง/กล่อง" value="${count ?? ''}" oninput="rcvWpcHint()"${dis}></div>
+    <div class="col-5"><label class="form-label small mb-1">น้ำหนัก/ภาชนะ</label><div class="input-group input-group-sm"><input type="number" min="0" step="any" class="form-control rcv-cont-w" placeholder="เช่น 5" value="${weight ?? ''}" oninput="rcvWpcHint()"${dis}><span class="input-group-text rcv-cont-unit">—</span></div></div>
+    <div class="col-2"><div class="small text-muted rcv-cont-sub">—</div></div>
+    <div class="col-1">${readOnly ? '' : '<button type="button" class="btn btn-sm btn-outline-danger" onclick="rcvContRemoveGroup(this)" title="ลบกลุ่มนี้"><i class="fa-solid fa-xmark"></i></button>'}</div>
+  </div>`;
+}
+// เริ่มฟอร์มใหม่ (new) = 1 แถวว่าง แก้ไขได้ · แสดงของเดิม (row) = อ่านอย่างเดียว ปุ่มเพิ่ม/ลบซ่อน (แก้ไขใบเดิมไม่ได้
+// ผ่านฟอร์มนี้ เหมือนช่องอื่นๆ ที่เกี่ยวกับภาชนะ) — ใช้ ContainerGroups ถ้ามี (migration_2026-12-04_receive_container_groups.sql)
+// ไม่มี (ข้อมูลเก่า/ยังไม่รัน SQL) ก็ถอยไปสร้างกลุ่มเดียวจาก Containers/WeightPerContainer แบบเดิม
+function rcvContInit(row) {
+  const readOnly = !!row;
+  document.getElementById('rcv-cont-add-btn').style.display = readOnly ? 'none' : '';
+  let groups = [{ count: '', weight: '' }];
+  if (row) {
+    if (Array.isArray(row.ContainerGroups) && row.ContainerGroups.length) groups = row.ContainerGroups.map(g => ({ count: g.count, weight: g.weight }));
+    else groups = [{ count: row.Containers ?? '', weight: row.WeightPerContainer ?? '' }];
+  }
+  document.getElementById('rcv-cont-rows').innerHTML = groups.map(g => _rcvContRowHTML(g.count, g.weight, readOnly)).join('');
+  rcvContSetUnit(document.getElementById('rcv-unit').textContent);
+  rcvWpcHint();
+}
+function rcvContAddGroup() {
+  document.getElementById('rcv-cont-rows').insertAdjacentHTML('beforeend', _rcvContRowHTML('', '', false));
+  rcvContSetUnit(document.getElementById('rcv-unit').textContent);
+  rcvWpcHint();
+}
+function rcvContRemoveGroup(btn) {
+  const rows = document.querySelectorAll('#rcv-cont-rows .rcv-cont-row');
+  if (rows.length <= 1) { rows[0].querySelector('.rcv-cont-n').value = ''; rows[0].querySelector('.rcv-cont-w').value = ''; }
+  else btn.closest('.rcv-cont-row').remove();
+  rcvWpcHint();
+}
+function rcvContSetUnit(unit) {
+  document.querySelectorAll('#rcv-cont-rows .rcv-cont-unit').forEach(el => { el.textContent = unit || '—'; });
+}
+// อ่านทุกกลุ่มที่กรอกไว้ (เฉพาะแถวที่กรอกจำนวนภาชนะ > 0) — คืน [{count, weight}]
+function rcvContReadGroups() {
+  return [...document.querySelectorAll('#rcv-cont-rows .rcv-cont-row')].map(tr => ({
+    count: parseInt(tr.querySelector('.rcv-cont-n').value, 10),
+    weight: parseFloat(tr.querySelector('.rcv-cont-w').value),
+  })).filter(g => g.count > 0);
+}
+// ช่วยดูน้ำหนัก/ภาชนะ: โชว์ยอดรวมต่อแถวและยอดรวมทั้งหมดเทียบกับ "จำนวน" ที่กรอกไว้ด้านบน เตือนสีแดงถ้าเกิน
 function rcvWpcHint() {
   const el = document.getElementById('rcv-cont-hint'); if (!el) return;
-  const qty = parseFloat(document.getElementById('rcv-qty').value), n = parseInt(document.getElementById('rcv-containers').value, 10);
-  const w = parseFloat(document.getElementById('rcv-wpc').value), unit = document.getElementById('rcv-unit').textContent;
-  const base = 'ใช้กำหนดจำนวนป้าย Released ตอน QC พิมพ์ (ภาชนะ + 2) และ Remark บนป้าย (น้ำหนัก/ภาชนะ) · แก้หลังบันทึกไม่ได้จากฟอร์มนี้';
-  el.innerHTML = qty > 0 && n > 0 && !(w > 0)
-    ? `เฉลี่ยจากจำนวนรวม ≈ <b>${Math.round(qty / n * 1000) / 1000} ${esc(unit)}/ภาชนะ</b> (ยังไม่ได้กรอกน้ำหนัก/ภาชนะ) · ${base}` : base;
+  const qty = parseFloat(document.getElementById('rcv-qty').value), unit = document.getElementById('rcv-unit').textContent;
+  const base = 'ใช้กำหนดจำนวนป้าย Released ตอน QC พิมพ์ (รวมภาชนะ + 2) และ Remark บนป้าย (น้ำหนัก/ภาชนะ แยกตามกลุ่ม) · แก้หลังบันทึกไม่ได้จากฟอร์มนี้';
+  let totalN = 0, totalW = 0, anyMissingW = false;
+  document.querySelectorAll('#rcv-cont-rows .rcv-cont-row').forEach(tr => {
+    const n = parseInt(tr.querySelector('.rcv-cont-n').value, 10), w = parseFloat(tr.querySelector('.rcv-cont-w').value);
+    const sub = tr.querySelector('.rcv-cont-sub');
+    if (n > 0 && w >= 0) { sub.textContent = `= ${Math.round(n * w * 1000) / 1000} ${unit}`; totalN += n; totalW += n * w; }
+    else { sub.textContent = n > 0 ? '(ยังไม่ใส่น้ำหนัก)' : '—'; if (n > 0) anyMissingW = true; }
+  });
+  if (!totalN) { el.innerHTML = base; return; }
+  const over = qty > 0 && totalW > qty + 1e-9;
+  el.innerHTML = `รวม <b>${totalN}</b> ภาชนะ${anyMissingW ? '' : ` = <b>${Math.round(totalW * 1000) / 1000} ${esc(unit)}</b>`}`
+    + (qty > 0 ? ` <span class="${over ? 'text-danger fw-bold' : 'text-muted'}">${over ? `(เกินยอดรับ ${_rmFmtQty(qty)} ${esc(unit)}!)` : `/ ยอดรับ ${_rmFmtQty(qty)} ${esc(unit)}`}</span>` : '')
+    + ` · ${base}`;
 }
 // ── อ้างอิงใบขอซื้อตอนรับของ (2026-11-04) — migration_2026-11-04_pr_merge_receive.sql ──
 // แสดงเฉพาะ PR ที่อนุมัติแล้ว มีรายการนี้ และยังรับไม่ครบ · ยังไม่รัน SQL / ไม่มี PR ให้เลือก = ซ่อนช่องนี้เงียบๆ ไม่กระทบการรับของ
@@ -7989,7 +8036,7 @@ function rcvRmPick(id, keepText) {
   document.getElementById('rcv-rm').value = r?.RM_ID || '';
   document.getElementById('rcv-code').value = r?.RM_ID || '';
   document.getElementById('rcv-unit').textContent = r?.Unit || '—';
-  document.getElementById('rcv-wpc-unit').textContent = r?.Unit || '—';
+  rcvContSetUnit(r?.Unit || '—');
   rcvWpcHint();
   document.getElementById('rcv-price-unit').textContent = r?.Unit ? `฿/${r.Unit}` : '฿';
   if (!keepText) document.getElementById('rcv-rm-search').value = r?.RM_Name || '';
@@ -8113,6 +8160,11 @@ async function receivedModalSave() {
   if (!rm) { _modalShowError('rcv-rm-search', 'พิมพ์ค้นหาแล้วเลือกรายการจากรายการแนะนำ'); rcvRmSuggest(); return; }
   const qty = parseFloat(document.getElementById('rcv-qty').value);
   if (!qty || qty <= 0) { _modalShowError('rcv-qty', 'กรอกจำนวนให้ถูกต้อง'); return; }
+  // ยอดรวม "จำนวนภาชนะ × น้ำหนัก/ภาชนะ" ของทุกกลุ่ม ต้องไม่เกินยอดที่รับทั้งหมด (ผู้ใช้ขอ 2026-12-04 "บางทีมา
+  // ไม่เท่ากันทุกภาชนะ แต่ยอดรวมต้องไม่เกินยอดรับทั้งหมด") — ข้ามแถวที่ยังไม่กรอกน้ำหนัก (ไม่รู้ ไม่เช็ค)
+  const contGroups = rcvContReadGroups();
+  const contTotalW = contGroups.reduce((s, g) => s + (g.weight >= 0 ? g.count * g.weight : 0), 0);
+  if (contTotalW > qty + 1e-9) { Swal.fire('ยอดภาชนะเกินยอดรับ', `จำนวนภาชนะ × น้ำหนักต่อภาชนะ รวมกันได้ ${_rmFmtQty(contTotalW)} แต่ยอดรับทั้งหมดมีแค่ ${_rmFmtQty(qty)} — แก้จำนวน/น้ำหนักต่อภาชนะให้ไม่เกินยอดรับ`, 'warning'); return; }
   const price = _rcvReadPrice();
   if (price === false) { _modalShowError('rcv-price', 'กรอกราคาให้ถูกต้อง'); return; }
   const receiveDate = document.getElementById('rcv-receive').value || todayStr();
@@ -8143,10 +8195,17 @@ async function receivedModalSave() {
   if (mfglot) args.p_mfglot = mfglot;
   const loc = _rcvLocRead();
   if (loc) args.p_loc = loc;
-  const containers = parseInt(document.getElementById('rcv-containers').value, 10), wpc = parseFloat(document.getElementById('rcv-wpc').value);
+  // Containers/WeightPerContainer = รวมยอด/กลุ่มเดียว (คงไว้ให้โค้ดเก่าที่ยังอ่าน 2 ช่องนี้ตรงๆ ใช้ได้ — กรณี 1
+  // กลุ่มพฤติกรรมเหมือนเดิมทุกประการ) · ContainerGroups = รายละเอียดทุกกลุ่มจริง (migration_2026-12-04_receive_
+  // container_groups.sql) ให้หน้าอื่น (เช่นป้าย QC Released) โชว์แยกตามกลุ่มได้ถ้าน้ำหนักไม่เท่ากัน
+  const totalContainers = contGroups.reduce((s, g) => s + g.count, 0);
+  const singleWpc = contGroups.length === 1 ? contGroups[0].weight : NaN;
   const { error } = await _sb.rpc('rm_receive_post', args);
-  if (!error && (containers >= 0 || wpc >= 0)) {   // จำนวนภาชนะ + น้ำหนัก/ภาชนะ (migration_2026-10-31_receive_containers.sql) — ยังไม่รัน = ข้ามเงียบๆ ไม่กระทบการรับของ
-    const upd = {}; if (containers >= 0) upd.Containers = containers; if (wpc >= 0) upd.WeightPerContainer = wpc;
+  if (!error && (totalContainers > 0 || singleWpc >= 0)) {   // จำนวนภาชนะ + น้ำหนัก/ภาชนะ — ยังไม่รัน migration = ข้ามเงียบๆ ไม่กระทบการรับของ
+    const upd = {};
+    if (totalContainers > 0) upd.Containers = totalContainers;
+    if (singleWpc >= 0) upd.WeightPerContainer = singleWpc;
+    if (contGroups.length) upd.ContainerGroups = contGroups;
     const ce = await _sb.from('rm_receive').update(upd).eq('Receive_ID', args.p_receive_id);
     if (ce.error) console.warn('บันทึกจำนวนภาชนะ/น้ำหนักต่อภาชนะไม่สำเร็จ', ce.error.message);
   }

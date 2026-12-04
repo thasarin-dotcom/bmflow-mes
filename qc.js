@@ -193,7 +193,18 @@ async function qcPrintReleased(lotId) {
   const rec = (typeof _receivedCache !== 'undefined' ? _receivedCache : []).find(x => x.Receive_ID === lot.Receive_ID);
   // จำนวนดวงตั้งต้น = จำนวนภาชนะที่รับ + 2 (ผู้ใช้กำหนด 2026-10-31) · ใบรับเก่า/ใบรับโอนที่ไม่ได้บันทึกภาชนะ = 1 ให้กรอกเอง
   const cont = parseInt(rec?.Containers, 10), defN = cont >= 0 ? cont + 2 : 1;
-  const wpc = parseFloat(rec?.WeightPerContainer), defRemark = wpc >= 0 && rec?.WeightPerContainer !== null ? `${Math.round(wpc * 1000) / 1000} ${lot.Unit || rm?.Unit || ''}`.trim() : '';
+  const unit = lot.Unit || rm?.Unit || '';
+  // น้ำหนักไม่เท่ากันทุกภาชนะ (ContainerGroups มีหลายกลุ่ม) → Remark โชว์แยกรายกลุ่มทั้งหมด (ผู้ใช้เลือก 2026-12-04
+  // "ข้อความบนป้ายโชว์รายกลุ่มน้ำหนักทั้งหมด") เช่น "3 ถุง × 5 กก., 2 ถุง × 4.5 กก." — ทุกดวงพิมพ์ข้อความเดียวกันนี้
+  // (ฟอร์มนี้มีช่อง Remark เดียวใช้กับทุกดวง ไม่ได้แยกข้อความเฉพาะว่าดวงไหนตรงกับภาชนะกลุ่มไหน)
+  const groups = Array.isArray(rec?.ContainerGroups) ? rec.ContainerGroups : null;
+  let defRemark = '';
+  if (groups && groups.length > 1) {
+    defRemark = groups.map(g => `${g.count} × ${Math.round((parseFloat(g.weight) || 0) * 1000) / 1000} ${unit}`.trim()).join(', ');
+  } else {
+    const wpc = groups && groups.length === 1 ? parseFloat(groups[0].weight) : parseFloat(rec?.WeightPerContainer);
+    defRemark = wpc >= 0 ? `${Math.round(wpc * 1000) / 1000} ${unit}`.trim() : '';
+  }
   const r = await Dlg.form({ title: '<i class="fa-solid fa-tag me-2"></i>พิมพ์ใบ Released (ป้ายเขียว)', width: 440, confirmText: 'พิมพ์',
     html: `<div class="p-2 mb-3 rounded bg-light small"><b>${esc(rm?.RM_Name || lot.RM_ID)}</b> · Lot ${esc(_lotLabel(lot))}${insp ? ` · ใบตรวจ ${esc(insp.Insp_ID)}` : ''}</div>
       <label class="form-label small mb-1">จำนวนดวงที่จะพิมพ์</label>
