@@ -18977,11 +18977,16 @@ async function stockCardRender() {
   const scPending = [];
   if (type === 'fg') {
     unit = _fgMasterCache.find(f => f.FG_ID === id)?.Unit || '';
-    const [adj, recv, wd, waste] = await Promise.all([
+    const [adj, recv, wd, waste, fgIss] = await Promise.all([
       _adjOf('FG', id),
       sbRun(_sb.from('fg_receive').select('*').eq('FG_ID', id), 'โหลด Stock Card'),
       sbRun(_sb.from('fg_withdraw').select('*').eq('FG_ID', id), 'โหลด Stock Card'),
       sbRun(_sb.from('waste_log').select('*').eq('FG_ID', id).eq('ItemType', 'FG'), 'โหลด Stock Card'),
+      // สินค้า FG นี้ถูกเบิกไปเป็นส่วนประกอบของสินค้า FG อื่น (ชุดของขวัญ/แอสเซมบลี MatType='FG' ใน BOM — เช่น
+      // "น้องลูกประคบ -Give-Away" เบิก BLUE/JOY/LOVE/SHY เดี่ยวไปแพ็ครวม) บันทึกอยู่ใน issue_production เหมือน
+      // วัตถุดิบทั่วไป (RM_ID = รหัส FG นี้) แต่ Stock Card ฝั่ง FG ไม่เคยดึงมาโชว์เลยมาตลอด (ผู้ใช้เจอ 2026-12-08
+      // "ยอดไม่ตรง เบิกไปทำ FG แล้วทำไมไม่ขึ้น" — ยอดคงเหลือ 0 ถูกต้องแล้ว แต่การ์ดไม่โชว์ว่าเบิกไปตอนไหน/ที่ไหน)
+      sbRun(_sb.from('issue_production').select('*').eq('RM_ID', id), 'โหลด Stock Card'),
     ]);
     entries = [
       ...adj.map(_adjEntry),
@@ -18991,6 +18996,13 @@ async function stockCardRender() {
         label: r.Order_ID ? (r.OutType === 'ขายลูกค้า' ? `ขายลูกค้า (เบิกเบ็ดเตล็ด) → ${r.Destination || '-'}` : 'เบิกส่งลูกค้า') : (r.OutType === 'โอนย้าย' ? `โอนย้ายออก → ${r.Destination || '-'}` : `เบิกเบ็ดเตล็ด${r.Note ? ` · ${r.Note}` : ''}`),
         ref: r.DocNo || r.WD_ID, lot: r.Lot || '-', in: 0, out: r.Qty })),
       ...(waste||[]).map(r => ({ date: r.WasteDate, ts: r.CreatedAt, label: 'ของเสีย', ref: r.Waste_ID, lot: r.Lot || '-', in: 0, out: r.Qty })),
+      // เบิกเข้าไลน์ผลิต (เป็นส่วนประกอบของ FG อื่น) — ตัวเดียวกับที่ฝั่งวัตถุดิบใช้ด้านล่าง ใช้ยอดจาก LotAlloc จริง
+      // ไม่ใช่ QtyIssued ตรงๆ (เหตุผลเดียวกับฝั่งวัตถุดิบ — ดูคอมเมนต์ยาวด้านล่าง)
+      ...(fgIss||[]).map(r => {
+        const mo = _planCache.find(p => p.MO_ID === r.MO_ID), moLot = mo?.Lot;
+        const issOut = Array.isArray(r.LotAlloc) && r.LotAlloc.length ? r.LotAlloc.reduce((s, a) => s + (parseFloat(a.qty) || 0), 0) : r.QtyIssued;
+        return { date: r.IssueDate, ts: r.CreatedAt, label: 'เบิกเข้าไลน์ผลิต' + (moLot ? ` → FG Lot ${moLot} (${_fgName(mo.FG_ID)})` : ''), ref: r.Issue_ID, lot: _scAllocLots(r.LotAlloc), alloc: r.LotAlloc, in: 0, out: issOut };
+      }),
     ];
   } else {
     unit = _rmMasterCache.find(r => r.RM_ID === id)?.Unit || '';
@@ -19050,7 +19062,7 @@ async function stockCardRender() {
       // ต่อท้าย "เบิกเข้าไลน์ผลิต" ด้วย Lot ของ MO ที่เบิกไป (= FG Lot ที่จะออกมาในที่สุด ดู MO.Lot) ให้ตามรอยได้
       // ว่าวัตถุดิบล็อตนี้ถูกเบิกไปทำสินค้าล็อตไหน (ผู้ใช้ขอ 2026-10-05 "เบิกเป็น FG Lot ไหน ใส่ด้วย")
       ...(iss||[]).flatMap(r => {
-        const moLot = _planCache.find(p => p.MO_ID === r.MO_ID)?.Lot;
+        const mo = _planCache.find(p => p.MO_ID === r.MO_ID), moLot = mo?.Lot;
         const pd = moLot ? packDateByLot[moLot] : null;
         const byPack = pd && pd >= r.IssueDate;
         // ใช้ยอดจาก LotAlloc จริง (ไม่ใช่ QtyIssued ตรงๆ) เป็นยอด "จ่ายออก" ของแถวนี้ — QtyIssued อาจถูกแก้ลงทีหลัง
@@ -19060,7 +19072,7 @@ async function stockCardRender() {
         // LotAlloc (ไม่ได้ลดตาม QtyIssued ใหม่) ถ้าการ์ดนี้ใช้ QtyIssued ตรงๆ จะโชว์ "คงเหลือสะสม" สูงเกินจริง
         // (ผู้ใช้เจอจริง 2026-11-27: เตยสด/ตะไคร้สด/ขมิ้นสด "คงเหลือรวม" ไม่ตรงกับผลรวมแต่ละ Lot หลายกิโล)
         const issOut = Array.isArray(r.LotAlloc) && r.LotAlloc.length ? r.LotAlloc.reduce((s, a) => s + (parseFloat(a.qty) || 0), 0) : r.QtyIssued;
-        const e = { pk: /-PK-/.test(r.Issue_ID || ''), fgLot: moLot || '', date: byPack ? pd : r.IssueDate, ts: r.CreatedAt, label: 'เบิกเข้าไลน์ผลิต' + (moLot ? ` → FG Lot ${moLot}` : '') + (byPack ? ' · ตัดวันแพ็คกล่อง' : ''), ref: r.Issue_ID, lot: _scAllocLots(r.LotAlloc), alloc: r.LotAlloc, in: 0, out: issOut };
+        const e = { pk: /-PK-/.test(r.Issue_ID || ''), fgLot: moLot || '', date: byPack ? pd : r.IssueDate, ts: r.CreatedAt, label: 'เบิกเข้าไลน์ผลิต' + (moLot ? ` → FG Lot ${moLot} (${_fgName(mo.FG_ID)})` : '') + (byPack ? ' · ตัดวันแพ็คกล่อง' : ''), ref: r.Issue_ID, lot: _scAllocLots(r.LotAlloc), alloc: r.LotAlloc, in: 0, out: issOut };
         // วัสดุ "ตัดตามวันแพ็คกล่อง" ที่ FG Lot นั้นยังไม่มีการแพ็คกล่อง = ยังไม่ได้ใช้จริง → ไม่ลงยอดในการ์ด แสดงเป็นแถวสีเทา "รอแพ็คกล่อง" ท้ายตาราง
         if (cutPack && moLot && !pd) { scPending.push({ ...e, label: e.label + ' · รอแพ็คกล่อง (ยังไม่นับในยอด)' }); return []; }
         return [e];
