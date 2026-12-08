@@ -1175,7 +1175,7 @@ td.empty-cell { white-space: normal !important; }
     <ul class="nav flex-column nav-group-body">
       <li class="nav-item"><a class="nav-link" href="#" onclick="showPage('pr');return false;" id="navlink-pr"><i class="fa-solid fa-cart-shopping me-2"></i>ใบขอซื้อ (PR)</a></li>
       <li class="nav-item"><a class="nav-link" href="#" onclick="showPage('received');return false;" id="navlink-received"><i class="fa-solid fa-inbox me-2"></i>รับวัตถุดิบเข้าคลัง</a></li>
-      <li class="nav-item"><a class="nav-link" href="#" onclick="showPage('reqorder');return false;" id="navlink-reqorder"><i class="fa-solid fa-file-signature me-2"></i>ใบขอเบิก</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="showPage('reqorder');return false;" id="navlink-reqorder"><i class="fa-solid fa-file-signature me-2"></i>ใบขอเบิก <span class="badge text-bg-danger ms-1" id="reqOrderNavBadge" style="display:none"></span></a></li>
       <li class="nav-item"><a class="nav-link" href="#" onclick="showPage('miscout');return false;" id="navlink-miscout"><i class="fa-solid fa-arrow-right-from-bracket me-2"></i>เบิกเบ็ดเตล็ด / โอนย้าย</a></li>
       <li class="nav-item"><a class="nav-link" href="#" onclick="showPage('stockmove');return false;" id="navlink-stockmove"><i class="fa-solid fa-right-left me-2"></i>ความเคลื่อนไหวสต็อก</a></li>    </ul>
     </div>
@@ -4406,6 +4406,7 @@ function _applyRolePermissions() {
     ? _roleBadge(_currentUser.role) + (_currentUser.depts?.length ? ` <span class="small text-muted ms-1">${esc(_currentUser.depts.join(', '))}</span>` : '') : '';
   if (_hasRole('admin')) signupreqRefreshBadge();   // จำนวนคำขอรอตรวจสอบบนเมนู
   rcvEditLoadPending();                               // จำนวนคำขอแก้ไข + คำขอสมัครใช้งานบนเมนู
+  if (_hasRole('admin')) reqOrderLoadPending();       // จำนวนใบขอเบิกรออนุมัติบนเมนู (เฉพาะแอดมิน — คนเดียวที่อนุมัติได้)
 }
 
 let _appInited = false;
@@ -5010,6 +5011,7 @@ async function refreshCurrentPage() {
     });
     if (_hasRole('admin')) signupreqRefreshBadge();
     if (!['received', 'rcvedit'].includes(_currentPage)) rcvEditLoadPending();   // 2 หน้านี้โหลดเองแล้ว
+    if (_hasRole('admin') && _currentPage !== 'reqorder') reqOrderLoadPending();   // หน้านี้โหลดเองแล้ว (reqOrderLoad ตั้ง badge ให้ด้วย)
   } finally {
     _refreshing = false;
     _restoreScroll(snap);
@@ -5927,6 +5929,10 @@ async function dashboardLoad() {
     await rcvEditLoadPending();
     todos.unshift({ n: _rcvEditPending.length + _signupPendingCount, icon: 'fa-pen-to-square', text: 'คำขอรออนุมัติ (แก้ไข / สมัครใช้งาน)', go: 'rcvedit',
       extra: _signupPendingCount ? `<span class="badge text-bg-info ms-1">สมัคร ${_signupPendingCount}</span>` : '' });
+    // ใบขอเบิก "รออนุมัติ" เดิมไม่มีที่ไหนเตือนล่วงหน้าเลยนอกจาก badge เหลืองในตารางของหน้า "ใบขอเบิก" เอง
+    // (ผู้ใช้ขอ 2026-12-08 "เวลามีรายการรออนุมัติ ไม่ขึ้นแจ้งเตือน แบดสีแดงเลย") — เพิ่มเข้า "งานค้าง" ที่หน้าแรกด้วย
+    await reqOrderLoadPending();
+    todos.unshift({ n: _reqOrderPendingCount, icon: 'fa-file-signature', text: 'ใบขอเบิกรออนุมัติ', go: 'reqorder' });
   }
   const active = todos.filter(t => t.n > 0);
   document.getElementById('dashTodoList').innerHTML = active.length
@@ -9607,6 +9613,20 @@ let _reqOrderEditId = null;
 // เป็นโทนเดียวกัน (ทั้งคู่คือ "ไปได้สวย" ต่างกันแค่ขั้นตอน ไม่ใช่ "มีปัญหา" แบบ รออนุมัติ/ไม่อนุมัติ)
 const REQ_STATUS_BADGE = { 'รออนุมัติ': 'warning', 'อนุมัติแล้ว': 'success', 'พิมพ์แล้ว': 'success', 'ไม่อนุมัติ': 'danger', 'ยกเลิก': 'secondary' };
 
+// นับใบขอเบิก "รออนุมัติ" ไว้ขึ้นแจ้งเตือนที่เมนูข้าง (ผู้ใช้ขอ 2026-12-08 "เวลามีรายการรออนุมัติ ไม่ขึ้นแจ้งเตือน
+// แบดสีแดงเลย" — เดิมเห็นแค่ badge สีเหลืองในตารางของหน้านี้เอง ไม่มีจุดไหนเตือนล่วงหน้าก่อนเข้าหน้านี้เลย ต่างจาก
+// "คำขอแก้ไข" ที่มี badge แดงที่เมนูอยู่แล้ว) — count ตรงๆ ไม่ต้องโหลดทั้งตาราง (เบากว่า reqOrderLoad เต็มๆ)
+let _reqOrderPendingCount = 0;
+async function reqOrderLoadPending() {
+  const { count, error } = await _sb.from('req_orders').select('Req_ID', { count: 'exact', head: true }).eq('Status', 'รออนุมัติ');
+  _reqOrderPendingCount = error ? 0 : (count || 0);
+  reqOrderRefreshBadge();
+}
+function reqOrderRefreshBadge() {
+  const el = document.getElementById('reqOrderNavBadge'); if (!el) return;
+  el.textContent = _reqOrderPendingCount || '';
+  el.style.display = _reqOrderPendingCount ? '' : 'none';
+}
 async function reqOrderLoad() {
   if (!_rmMasterCache.length) await rmMasterLoad();
   const [h, l] = await Promise.all([
@@ -9621,6 +9641,8 @@ async function reqOrderLoad() {
   }
   _reqOrderCache = h.data || [];
   _reqOrderLinesCache = l.data || [];
+  _reqOrderPendingCount = _reqOrderCache.filter(r => r.Status === 'รออนุมัติ').length;
+  reqOrderRefreshBadge();   // ทุกจุดที่แก้ไขสถานะใบขอเบิก (อนุมัติ/ไม่อนุมัติ/ยกเลิก/ลบ/สร้างใหม่) เรียก reqOrderLoad() อยู่แล้วทุกที่ — รีเฟรช badge ตรงนี้ที่เดียวพอ ไม่ต้องตามไปเพิ่มทีละจุด
   reqOrderRender();
 }
 function _reqLinesOf(reqId) { return _reqOrderLinesCache.filter(l => l.Req_ID === reqId); }
