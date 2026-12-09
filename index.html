@@ -17339,7 +17339,7 @@ function _dlvRender() {
       // แก้ไข/ยกเลิกรายการจัดส่ง (2026-10-23 ผู้ใช้ขอ "ให้มีปุ่มยกเลิกหรือแก้ไขได้") — หัวหน้างานขึ้นไป (RPC ตรวจสิทธิ์ซ้ำ)
       const mgr = _hasRole('supervisor') ? ` <button class="btn btn-sm btn-outline-secondary ms-1" data-id="${esc(d.Delivery_ID)}" onclick="dlvEdit(this.dataset.id)" title="แก้ไขจำนวน / สถานะจัดส่ง"><i class="fa-solid fa-pen"></i></button>
         <button class="btn btn-sm btn-outline-danger" data-id="${esc(d.Delivery_ID)}" onclick="dlvCancel(this.dataset.id)" title="ยกเลิกรายการจัดส่งนี้ (คืนสต็อกกลับล็อต/ที่เก็บเดิม)"><i class="fa-solid fa-ban"></i></button>` : '';
-      return `<tr><td><input type="checkbox" class="form-check-input dlv-chk me-2" data-o="${esc(oid)}" data-id="${esc(d.Delivery_ID)}" checked>${esc(d.Delivery_ID)}</td><td>${esc(d.Order_ID || '-')}</td><td>${label}</td><td>${_bomFmtQty(d.QtyDelivered)}</td><td>${badge(d.Status, DELIVERY_STATUS_BADGE[d.Status])}</td><td class="text-nowrap">${nextBtn}${mgr}</td></tr>`;
+      return `<tr><td><input type="checkbox" class="form-check-input dlv-chk me-2" data-o="${esc(oid)}" data-id="${esc(d.Delivery_ID)}" checked>${esc(d.Delivery_ID)}</td><td>${esc(d.Order_ID || '-')}</td><td>${label}</td><td>${_bomFmtQty(d.QtyDelivered)}</td><td>${badge(d.Status, DELIVERY_STATUS_BADGE[d.Status])}</td><td><div class="d-flex flex-wrap gap-1">${nextBtn}${mgr}</div></td></tr>`;
     }).join('');
     return head + body;
   }).join('') || _emptyRow(6, 'ยังไม่มีรายการจัดส่ง', '<div class="small">กด “เบิกสินค้า” ที่ตาราง “คำสั่งซื้อที่ยังค้างส่ง” ด้านบน ระบบจะสร้างรายการจัดส่งให้</div>');
