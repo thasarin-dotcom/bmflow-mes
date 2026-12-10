@@ -2030,7 +2030,10 @@ td.empty-cell { white-space: normal !important; }
   <div class="page-view" id="page-waste">
     <div class="page-header d-flex justify-content-between align-items-start">
       <div><h4 class="mb-0 text-white"><i class="fa-solid fa-trash me-2"></i>ของเสีย</h4><div class="text-white-50 small">บันทึกของเสีย — วัตถุดิบ/แพ็คเกจจิ้ง/สินค้าที่เสียหาย ตัดออกจากสต็อกอัตโนมัติ</div></div>
-      <button class="btn btn-success" onclick="wasteOpenForm()"><i class="fa-solid fa-plus me-1"></i>บันทึกของเสีย</button>
+      <div class="d-flex gap-2 flex-wrap justify-content-end">
+        <button class="btn btn-light" onclick="wasteReportOpen()" title="สรุปยอดของเสียรวมตามตัวกรองด้านล่าง สำหรับส่งบัญชีตัดออก"><i class="fa-solid fa-file-invoice-dollar me-1"></i>รายงานยอดของเสีย</button>
+        <button class="btn btn-success" onclick="wasteOpenForm()"><i class="fa-solid fa-plus me-1"></i>บันทึกของเสีย</button>
+      </div>
     </div>
     <div class="sticky-toolbar d-flex gap-2 mb-2 flex-wrap">
       <select class="form-select w-auto" id="wasteTypeFilter" onchange="wasteRenderTable()">
@@ -3957,33 +3960,21 @@ td.empty-cell { white-space: normal !important; }
 
 <!-- ═══════════════ MODAL: บันทึกของเสีย ═══════════════ -->
 <div class="modal fade" id="wasteModal" tabindex="-1" data-bs-backdrop="static">
-  <div class="modal-dialog">
+  <div class="modal-dialog modal-lg">
     <div class="modal-content">
       <div class="modal-header modal-header-brand">
         <h5 class="modal-title"><i class="fa-solid fa-trash me-2"></i>บันทึกของเสีย — เลือกรายการ</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
-        <div class="row g-3">
-          <div class="col-12">
-            <label class="form-label">รายการ</label>
-            <select id="wst-item" class="form-select"></select>
-          </div>
+        <div class="row g-3 mb-2">
           <div class="col-6">
-            <label class="form-label">จำนวน<span class="text-danger">*</span></label>
-            <input id="wst-qty" type="number" step="any" class="form-control">
-            <div class="invalid-feedback" id="wst-qty-err"></div>
-          </div>
-          <div class="col-6">
-            <label class="form-label">วันที่</label>
+            <label class="form-label">วันที่ (ใช้กับทุกรายการด้านล่าง)</label>
             <input id="wst-date" type="date" class="form-control">
           </div>
-          <div class="col-12">
-            <label class="form-label">สาเหตุ<span class="text-danger">*</span></label>
-            <input id="wst-reason" class="form-control" placeholder="เช่น เสียหาย, หมดอายุ, ผลิตพลาด">
-            <div class="invalid-feedback" id="wst-reason-err"></div>
-          </div>
         </div>
+        <div id="wst-rows"></div>
+        <button type="button" class="btn btn-sm btn-outline-primary" onclick="wasteAddRow()"><i class="fa-solid fa-plus me-1"></i>เพิ่มรายการ</button>
       </div>
       <div class="modal-footer modal-footer-light">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
@@ -3998,7 +3989,7 @@ td.empty-cell { white-space: normal !important; }
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header modal-header-brand">
-        <h5 class="modal-title"><i class="fa-solid fa-trash me-2"></i>เลือก Lot ที่จะตัดเป็นของเสีย</h5>
+        <h5 class="modal-title"><i class="fa-solid fa-trash me-2"></i><span id="wasteLotModalTitle">เลือก Lot ที่จะตัดเป็นของเสีย</span></h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
@@ -4013,6 +4004,33 @@ td.empty-cell { white-space: normal !important; }
       <div class="modal-footer modal-footer-light">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">ยกเลิก</button>
         <button type="button" class="btn btn-brand" onclick="wasteLotModalSave()"><i class="fa-solid fa-floppy-disk me-1"></i>บันทึก</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ MODAL: รายงานยอดของเสีย (สำหรับบัญชีตัดออก) ═══════════════ -->
+<div class="modal fade" id="wasteReportModal" tabindex="-1" data-bs-backdrop="static">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header modal-header-brand">
+        <h5 class="modal-title"><i class="fa-solid fa-file-invoice-dollar me-2"></i>รายงานยอดของเสีย</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="small text-muted mb-2" id="wrp-scope"></div>
+        <div class="small text-muted mb-2" id="wrp-summary"></div>
+        <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+          <thead><tr><th style="width:50px">#</th><th>ประเภท</th><th>รายการ</th><th class="text-end">จำนวนรวม</th><th>หน่วย</th><th class="text-end">ครั้ง</th></tr></thead>
+          <tbody id="wrp-body"></tbody>
+          <tfoot id="wrp-foot"></tfoot>
+        </table></div>
+      </div>
+      <div class="modal-footer">
+        <span class="small text-muted me-auto">ใช้ตัวกรอง (ประเภท/ช่วงวันที่/คำค้นหา) เดียวกับหน้าของเสีย — ปิดหน้าต่างนี้แล้วปรับตัวกรองก่อนเปิดใหม่ได้ · ไม่รวมรายการที่คืนสต็อกแล้ว (ไม่ใช่ของเสียจริง)</span>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ปิด</button>
+        <button type="button" class="btn btn-success" onclick="wasteReportExcel()"><i class="fa-solid fa-file-excel me-1"></i>ส่งออก Excel</button>
+        <button type="button" class="btn btn-primary" onclick="wasteReportPrint()"><i class="fa-solid fa-print me-1"></i>พิมพ์ใบรายงาน</button>
       </div>
     </div>
   </div>
@@ -19510,13 +19528,18 @@ async function wasteLoad() {
   wasteRenderTable();
 }
 // ค้นหา/กรอง (ผู้ใช้ขอ 2026-10-31 — หน้านี้เดิมไม่มีตัวกรองเลย ต่างจากหน้าประวัติอื่นแทบทุกหน้าในระบบ)
-function wasteRenderTable() {
+// ตัวกรองเดียวกันนี้ใช้ทั้งตารางหน้าหลักและรายงานยอดของเสีย (wasteReport*) — แก้ที่เดียวพอ
+function _wasteFilters() {
   const rmMap = Object.fromEntries(_rmMasterCache.map(r => [r.RM_ID, r]));
   const fgMap = Object.fromEntries(_fgMasterCache.map(f => [f.FG_ID, f]));
   const typeF = document.getElementById('wasteTypeFilter').value;
   const q = (document.getElementById('wasteSearch').value || '').trim().toLowerCase();
   const from = document.getElementById('wasteFromDate').value, to = document.getElementById('wasteToDate').value;
-  const rows = _wasteCache.filter(w => {
+  return { rmMap, fgMap, typeF, q, from, to };
+}
+function _wasteFilteredRows() {
+  const { rmMap, fgMap, typeF, q, from, to } = _wasteFilters();
+  return _wasteCache.filter(w => {
     if (typeF && (w.ItemType || 'MATERIAL') !== typeF) return false;
     if (from && w.WasteDate < from) return false;
     if (to && w.WasteDate > to) return false;
@@ -19525,6 +19548,10 @@ function wasteRenderTable() {
     const hay = [w.Waste_ID, isFg ? fgMap[w.FG_ID]?.FG_Name : rmMap[w.RM_ID]?.RM_Name, w.Lot, w.Reason, w.Note].filter(Boolean).join(' ').toLowerCase();
     return hay.includes(q);
   });
+}
+function wasteRenderTable() {
+  const { rmMap, fgMap, typeF, q, from, to } = _wasteFilters();
+  const rows = _wasteFilteredRows();
   document.getElementById('wasteTableBody').innerHTML = rows.map(w => {
     const isFg = w.ItemType === 'FG';
     const itemName = (isFg ? (fgMap[w.FG_ID]?.FG_Name || w.FG_ID) : (rmMap[w.RM_ID]?.RM_Name || w.RM_ID)) + (w.Lot ? ` (${w.Lot})` : '');
@@ -19533,45 +19560,215 @@ function wasteRenderTable() {
     <td class="text-nowrap">${_editBtn('waste_log', w.Waste_ID)}<button class="btn btn-sm btn-outline-danger" onclick="wasteDelete('${w.Waste_ID}')" title="ลบ"><i class="fa-solid fa-trash"></i></button></td></tr>`;
   }).join('') || `<tr><td colspan="7" class="text-center text-muted py-3">${q || typeF || from || to ? 'ไม่พบรายการที่ค้นหา' : 'ยังไม่มีข้อมูล'}</td></tr>`;
 }
+// รายงานยอดของเสีย สำหรับส่งบัญชีตัดออก (ผู้ใช้ขอ 2026-12-10) — รวมตามรายการ (RM/FG) จากแถวที่กรองอยู่ ณ ตอนนั้น
+// (ตัวกรองเดียวกับตารางหลัก) ไม่รวมแถวที่ StockAdjusted=false (ของเสียที่ถูกคืนสต็อกกลับภายหลัง/ไม่ใช่การตัดสต็อก
+// จริง — ดูคอมเมนต์ที่ _wasteFilteredRows ด้านบน) เพราะยอดนั้นไม่ใช่สิ่งที่บัญชีควรตัดออกจริง
+function _wasteReportGroups() {
+  const { rmMap, fgMap } = _wasteFilters();
+  const rows = _wasteFilteredRows();
+  const included = rows.filter(w => w.StockAdjusted !== false);
+  const groups = new Map();
+  included.forEach(w => {
+    const isFg = w.ItemType === 'FG';
+    const key = `${isFg ? 'FG' : 'M'}:${isFg ? w.FG_ID : w.RM_ID}`;
+    if (!groups.has(key)) {
+      const cat = rmMap[w.RM_ID]?.Category;
+      groups.set(key, {
+        isFg, cat,
+        name: isFg ? (fgMap[w.FG_ID]?.FG_Name || w.FG_ID) : (rmMap[w.RM_ID]?.RM_Name || w.RM_ID),
+        typeLabel: isFg ? 'สินค้าสำเร็จรูป' : catLabel(cat),
+        unit: w.Unit || '', qty: 0, n: 0,
+      });
+    }
+    const g = groups.get(key);
+    g.qty += Number(w.Qty) || 0;
+    g.n++;
+  });
+  const list = [...groups.values()].sort((a, b) => (a.isFg === b.isFg ? 0 : a.isFg ? 1 : -1) || a.name.localeCompare(b.name, 'th'));
+  return { list, totalRows: rows.length, includedRows: included.length, excludedRows: rows.length - included.length };
+}
+function _wasteReportScopeText() {
+  const { typeF, q, from, to } = _wasteFilters();
+  const parts = [typeF ? (typeF === 'FG' ? 'สินค้าสำเร็จรูป (FG)' : 'วัตถุดิบ/แพ็คเกจจิ้ง') : 'ทุกประเภท'];
+  parts.push(from || to ? `${from ? fmtDate(from) : 'เริ่มต้น'} – ${to ? fmtDate(to) : 'ปัจจุบัน'}` : 'ทุกช่วงวันที่');
+  if (q) parts.push(`ค้นหา "${esc(q)}"`);
+  return parts.join(' · ');
+}
+function wasteReportRender() {
+  const { list, includedRows, excludedRows } = _wasteReportGroups();
+  document.getElementById('wrp-scope').textContent = 'ขอบเขต: ' + _wasteReportScopeText();
+  document.getElementById('wrp-summary').innerHTML = `${list.length} รายการ · รวม ${includedRows} ครั้งที่ตัดสต็อกจริง`
+    + (excludedRows ? ` <span class="text-muted">(ไม่รวม ${excludedRows} ครั้งที่คืนสต็อกแล้ว/ไม่ใช่ของเสียจริง)</span>` : '');
+  document.getElementById('wrp-body').innerHTML = list.map((g, i) => `<tr><td class="text-muted">${i + 1}</td><td>${g.isFg ? badge(g.typeLabel, 'primary') : catBadge(g.typeLabel)}</td><td>${esc(g.name)}</td>
+    <td class="text-end">${g.isFg ? _bomFmtQty(g.qty) : _qtyFmtByCat(g.qty, g.cat)}</td><td>${esc(g.unit)}</td><td class="text-end">${g.n}</td></tr>`).join('')
+    || `<tr><td colspan="6" class="text-center text-muted py-3">ไม่มีรายการ</td></tr>`;
+  document.getElementById('wrp-foot').innerHTML = list.length ? `<tr class="fw-semibold"><td colspan="5" class="text-end">รวมทั้งหมด</td><td class="text-end">${includedRows} ครั้ง</td></tr>` : '';
+}
+function wasteReportOpen() {
+  wasteReportRender();
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('wasteReportModal')).show();
+}
+function wasteReportPrint() {
+  const { list, includedRows, excludedRows } = _wasteReportGroups();
+  if (!list.length) { Swal.fire('ไม่มีรายการให้พิมพ์', '', 'info'); return; }
+  const scopeText = _wasteReportScopeText();
+  _genwdPrint(`<div class="genwd-page">
+    ${_genwdHeadHTML('ต้นฉบับ', '', fmtDateLong(todayStr()), false)}
+    <div class="genwd-title">รายงานยอดของเสีย / Waste Summary Report</div>
+    <div class="genwd-infobox">
+      <div class="genwd-infobox-row"><span class="lbl">ขอบเขต (Scope)</span><span>${scopeText}</span></div>
+      <div class="genwd-infobox-row"><span class="lbl">จำนวนรายการ (Items)</span><span>${list.length} รายการ</span></div>
+      <div class="genwd-infobox-row"><span class="lbl">รวมครั้งที่ตัดสต็อกจริง</span><span>${includedRows} ครั้ง${excludedRows ? ` (ไม่รวม ${excludedRows} ครั้งที่คืนสต็อกแล้ว)` : ''}</span></div>
+    </div>
+    <table class="genwd-table">
+      <thead><tr><th style="width:6%">ลำดับ<br>(No.)</th><th style="width:16%">ประเภท<br>(Type)</th><th>รายการ<br>(Description)</th><th style="width:14%">จำนวนรวม<br>(Total)</th><th style="width:9%">หน่วย<br>(Unit)</th><th style="width:9%">ครั้ง<br>(Count)</th></tr></thead>
+      <tbody>${list.map((g, i) => `<tr><td class="num">${i + 1}</td><td>${esc(g.typeLabel)}</td><td>${esc(g.name)}</td>
+        <td class="num">${g.isFg ? _bomFmtQty(g.qty) : _qtyFmtByCat(g.qty, g.cat)}</td><td>${esc(g.unit)}</td><td class="num">${g.n}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="genwd-notes"><div>หมายเหตุ: ยอดนี้ไม่รวมรายการของเสียที่ถูกคืนสต็อกกลับในภายหลัง (แก้ไขย้อนหลังบันทึกผลิต) ซึ่งไม่ใช่ของเสียจริงที่ตัดสต็อกออก</div></div>
+    <div class="genwd-footer">
+      <div class="genwd-sign" style="width:23%"><div class="line">ผู้จัดทำ</div><div class="date">วันที่ ...../...../.....</div></div>
+      <div class="genwd-sign" style="width:23%"><div class="line">ผู้ตรวจสอบ</div><div class="date">วันที่ ...../...../.....</div></div>
+      <div class="genwd-sign" style="width:23%"><div class="line">ผู้อนุมัติ</div><div class="date">วันที่ ...../...../.....</div></div>
+      <div class="genwd-sign" style="width:23%"><div class="line">ผู้รับเอกสาร (บัญชี)</div><div class="date">วันที่ ...../...../.....</div></div>
+    </div>
+  </div>`);
+}
+async function wasteReportExcel() {
+  const { list } = _wasteReportGroups();
+  if (!list.length) { Swal.fire('ไม่มีรายการให้ส่งออก', '', 'info'); return; }
+  const header = ['ลำดับ', 'ประเภท', 'รายการ', 'จำนวนรวม', 'หน่วย', 'ครั้ง'];
+  const data = list.map((g, i) => [i + 1, g.typeLabel, g.name, g.qty, g.unit, g.n]);
+  const fname = `waste-summary-${todayStr()}`;
+  let X;
+  try { X = await _loadXlsx(); }
+  catch (e) {
+    console.error(e);
+    _downloadCsv(`${fname}.csv`, header, data);
+    Swal.fire({ toast: true, position: 'top-end', icon: 'warning', showConfirmButton: false, timer: 3500, title: 'โหลดตัวสร้างไฟล์ Excel ไม่ได้ — ส่งออกเป็น CSV แทน (เปิดใน Excel ได้)' });
+    return;
+  }
+  const ws = X.utils.aoa_to_sheet([header, ...data]);
+  ws['!cols'] = [{ wch: 7 }, { wch: 20 }, { wch: 40 }, { wch: 14 }, { wch: 10 }, { wch: 8 }];
+  ws['!autofilter'] = { ref: ws['!ref'] };
+  const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, ws, 'ยอดของเสีย');
+  X.writeFile(wb, `${fname}.xlsx`);
+}
 let _wasteForm = null;
-function wasteOpenForm() {
+let _wasteQueue = [];        // คิวรายการที่รอเลือก Lot ทีละตัว (ผู้ใช้ขอ 2026-12-10 "เลือกทีเดียวได้หลายรายการ")
+let _wasteQueueTotal = 0;
+let _wasteRowSeq = 0;
+// สาเหตุแบบเลือก + พิมพ์เองได้ (ผู้ใช้ขอ 2026-12-10) — 'OTHER' ต้องกรอกช่อง "ระบุเอง" เพิ่ม
+const _WASTE_CAUSES = [
+  { k: 'DEFECT', label: 'Defect (ของเสีย)' },
+  { k: 'DAMAGED', label: 'ชำรุด' },
+  { k: 'OFFSPEC', label: 'ไม่ตรงตามมาตรฐาน' },
+  { k: 'OTHER', label: 'อื่นๆ (ระบุเอง)' },
+];
+function _wasteItemOptsHTML() {
   const matOpts = _rmMasterCache.map(r => `<option value="M:${esc(r.RM_ID)}">[${esc(catLabel(r.Category))}] ${esc(r.RM_Name)}</option>`).join('');
   const fgOpts = _fgMasterCache.map(f => `<option value="F:${esc(f.FG_ID)}">[สินค้าสำเร็จรูป] ${esc(f.FG_Name)}</option>`).join('');
-  if (!matOpts && !fgOpts) { Swal.fire('ยังไม่มีรายการ', 'กรุณาเพิ่มวัตถุดิบหรือสินค้าก่อน', 'info'); return; }
-  _modalClearErrors(['wst-qty', 'wst-reason']);
-  document.getElementById('wst-item').innerHTML = matOpts + fgOpts;
-  document.getElementById('wst-qty').value = '';
-  document.getElementById('wst-reason').value = '';
+  return matOpts + fgOpts;
+}
+function _wasteRowHTML(idx, itemOpts) {
+  const causeOpts = _WASTE_CAUSES.map(c => `<option value="${c.k}">${esc(c.label)}</option>`).join('');
+  return `<div class="card mb-2 waste-row" data-idx="${idx}"><div class="card-body py-2">
+    <div class="row g-2 align-items-start">
+      <div class="col-md-4"><label class="form-label small mb-1">รายการ</label><select id="wst-item-${idx}" class="form-select form-select-sm">${itemOpts}</select></div>
+      <div class="col-md-2"><label class="form-label small mb-1">จำนวน<span class="text-danger">*</span></label><input id="wst-qty-${idx}" type="number" step="any" class="form-control form-control-sm"><div class="invalid-feedback" id="wst-qty-${idx}-err"></div></div>
+      <div class="col-md-3"><label class="form-label small mb-1">สาเหตุ<span class="text-danger">*</span></label><select id="wst-cause-${idx}" class="form-select form-select-sm" onchange="_wasteCauseChange(${idx})">${causeOpts}</select><div class="invalid-feedback" id="wst-cause-${idx}-err"></div></div>
+      <div class="col-md-3"><label class="form-label small mb-1" id="wst-detail-lbl-${idx}">รายละเอียดเพิ่มเติม</label><input id="wst-detail-${idx}" class="form-control form-control-sm" placeholder="ถ้ามี"><div class="invalid-feedback" id="wst-detail-${idx}-err"></div></div>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-danger mt-2 waste-row-del" onclick="wasteRemoveRow(${idx})" title="ลบรายการนี้"><i class="fa-solid fa-trash"></i></button>
+  </div></div>`;
+}
+function _wasteCauseChange(idx) {
+  const isOther = document.getElementById(`wst-cause-${idx}`).value === 'OTHER';
+  document.getElementById(`wst-detail-lbl-${idx}`).innerHTML = isOther
+    ? 'ระบุสาเหตุ<span class="text-danger">*</span>' : 'รายละเอียดเพิ่มเติม';
+}
+function wasteAddRow() {
+  _wasteRowSeq++;
+  document.getElementById('wst-rows').insertAdjacentHTML('beforeend', _wasteRowHTML(_wasteRowSeq, _wasteItemOptsHTML()));
+  _wasteUpdateRowDelButtons();
+}
+function wasteRemoveRow(idx) {
+  document.querySelector(`.waste-row[data-idx="${idx}"]`)?.remove();
+  _wasteUpdateRowDelButtons();
+}
+function _wasteUpdateRowDelButtons() {
+  const rows = document.querySelectorAll('#wst-rows .waste-row');
+  rows.forEach(r => r.querySelector('.waste-row-del').style.display = rows.length > 1 ? '' : 'none');
+}
+function wasteOpenForm() {
+  const itemOpts = _wasteItemOptsHTML();
+  if (!itemOpts) { Swal.fire('ยังไม่มีรายการ', 'กรุณาเพิ่มวัตถุดิบหรือสินค้าก่อน', 'info'); return; }
+  _wasteRowSeq = 0;
+  document.getElementById('wst-rows').innerHTML = '';
   document.getElementById('wst-date').value = todayStr();
+  wasteAddRow();
   bootstrap.Modal.getOrCreateInstance(document.getElementById('wasteModal')).show();
 }
 async function wasteModalNext() {
-  _modalClearErrors(['wst-qty', 'wst-reason']);
-  const qty = parseFloat(document.getElementById('wst-qty').value);
-  const reason = document.getElementById('wst-reason').value.trim();
-  if (!qty || qty <= 0) { _modalShowError('wst-qty', 'กรอกจำนวนให้ถูกต้อง'); return; }
-  if (!reason) { _modalShowError('wst-reason', 'กรอกสาเหตุ'); return; }
-  const [kind, itemId] = document.getElementById('wst-item').value.split(':');
-  _wasteForm = { kind, itemId, qty, reason, date: document.getElementById('wst-date').value || todayStr() };
-
+  const date = document.getElementById('wst-date').value || todayStr();
+  const rowEls = [...document.querySelectorAll('#wst-rows .waste-row')];
+  const errIds = rowEls.flatMap(r => { const idx = r.dataset.idx; return [`wst-qty-${idx}`, `wst-cause-${idx}`, `wst-detail-${idx}`]; });
+  _modalClearErrors(errIds);
+  const items = [];
+  for (const r of rowEls) {
+    const idx = r.dataset.idx;
+    const qty = parseFloat(document.getElementById(`wst-qty-${idx}`).value);
+    const causeK = document.getElementById(`wst-cause-${idx}`).value;
+    const cause = _WASTE_CAUSES.find(c => c.k === causeK);
+    const detail = document.getElementById(`wst-detail-${idx}`).value.trim();
+    if (!qty || qty <= 0) { _modalShowError(`wst-qty-${idx}`, 'กรอกจำนวนให้ถูกต้อง'); return; }
+    if (causeK === 'OTHER' && !detail) { _modalShowError(`wst-detail-${idx}`, 'กรอกสาเหตุ'); return; }
+    const reason = causeK === 'OTHER' ? `อื่นๆ: ${detail}` : (cause.label + (detail ? ` — ${detail}` : ''));
+    const [kind, itemId] = document.getElementById(`wst-item-${idx}`).value.split(':');
+    items.push({ kind, itemId, qty, reason, date });
+  }
+  if (!items.length) return;
+  _wasteQueue = items;
+  _wasteQueueTotal = items.length;
+  bootstrap.Modal.getInstance(document.getElementById('wasteModal')).hide();
+  await _wasteQueueNext();
+}
+// ประมวลผลทีละรายการในคิว — โหลด Lot ให้เลือกของรายการถัดไป จนกว่าคิวจะหมด (2026-12-10)
+async function _wasteQueueNext() {
+  if (!_wasteQueue.length) {
+    bootstrap.Modal.getInstance(document.getElementById('wasteLotModal'))?.hide();
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', showConfirmButton: false, timer: 2500,
+      title: `บันทึกของเสียสำเร็จ ${_wasteQueueTotal} รายการ` });
+    return;
+  }
+  _wasteForm = _wasteQueue.shift();
+  const { kind, itemId } = _wasteForm;
   if (kind === 'M') {
     // วัตถุดิบ/แพ็คเกจจิ้ง: เลือกล็อตที่เสีย (ตั้งต้น = ล็อตหมดอายุก่อนสุด ซึ่งมักเป็นตัวที่เสีย)
     await rmLotLoad();
     const rm = _rmMasterCache.find(r => r.RM_ID === itemId);
     const lots = _lotsFefo(itemId);
-    if (!lots.length) { Swal.fire('ไม่มีสต็อก', 'รายการนี้ไม่มีล็อตที่มีของคงเหลือให้ตัดเป็นของเสีย', 'info'); return; }
+    if (!lots.length) {
+      await Swal.fire('ไม่มีสต็อก', `"${esc(rm?.RM_Name || itemId)}" ไม่มีล็อตที่มีของคงเหลือให้ตัดเป็นของเสีย — ข้ามรายการนี้`, 'info');
+      return _wasteQueueNext();
+    }
     _wasteForm.lots = lots.map(l => ({ Lot: l.Lot_ID, Qty: l.Qty }));
     document.getElementById('wstl-lot').innerHTML = lots.map(l =>
       `<option value="${esc(l.Lot_ID)}">${esc(_lotLabel(l))} — คงเหลือ ${_qtyFmtByCat(l.Qty, rm?.Category)} ${esc(l.Unit || rm?.Unit || '')}${l.ExpDate ? ` · หมดอายุ ${fmtDate(l.ExpDate)}` : ''} · รับ ${fmtDate(l.ReceiveDate)}</option>`).join('');
   } else {
     if (!_stockFgCache.length) await stockFgLoad();
     const lots = _stockFgCache.filter(s => s.FG_ID === itemId && s.Qty > 0).sort((a,b) => new Date(a.ExpDate) - new Date(b.ExpDate));
-    if (!lots.length) { Swal.fire('ไม่มีสต็อก', 'สินค้านี้ไม่มีสต็อกคงเหลือให้ตัดเป็นของเสีย', 'info'); return; }
+    if (!lots.length) {
+      await Swal.fire('ไม่มีสต็อก', `"${esc(_fgMasterCache.find(f => f.FG_ID === itemId)?.FG_Name || itemId)}" ไม่มีสต็อกคงเหลือให้ตัดเป็นของเสีย — ข้ามรายการนี้`, 'info');
+      return _wasteQueueNext();
+    }
     _wasteForm.lots = lots;
     document.getElementById('wstl-lot').innerHTML = lots.map(l => `<option value="${esc(l.Lot)}">${esc(l.Lot)} — คงเหลือ ${_bomFmtQty(l.Qty)} · หมดอายุ ${fmtDate(l.ExpDate)}</option>`).join('');
   }
   _modalClearErrors(['wstl-lot']);
-  bootstrap.Modal.getInstance(document.getElementById('wasteModal')).hide();
+  document.getElementById('wasteLotModalTitle').textContent = `เลือก Lot ที่จะตัดเป็นของเสีย — ${_wasteForm.kind === 'M' ? _rmMasterCache.find(r => r.RM_ID === itemId)?.RM_Name : _fgMasterCache.find(f => f.FG_ID === itemId)?.FG_Name}`
+    + (_wasteQueueTotal > 1 ? ` (เหลืออีก ${_wasteQueue.length + 1}/${_wasteQueueTotal})` : '');
   bootstrap.Modal.getOrCreateInstance(document.getElementById('wasteLotModal')).show();
 }
 async function wasteLotModalSave() {
@@ -19585,18 +19782,18 @@ async function wasteLotModalSave() {
     const { error } = await _sb.rpc('rm_waste_post', { p_waste_id: genId('WS'), p_lot_id: lot, p_qty: _wasteForm.qty,
       p_reason: _wasteForm.reason, p_date: _wasteForm.date });
     if (error) { _rmLotRpcErr(error, 'บันทึกของเสียไม่สำเร็จ'); return; }
-    bootstrap.Modal.getInstance(document.getElementById('wasteLotModal')).hide();
     await stockRmLoad();
-    wasteLoad();
+    await wasteLoad();
+    await _wasteQueueNext();
     return;
   }
   const payload = { Waste_ID: genId('WS'), ItemType: 'FG', FG_ID: _wasteForm.itemId, Lot: lot, Qty: _wasteForm.qty, Unit: _fgMasterCache.find(f => f.FG_ID === _wasteForm.itemId)?.Unit || '', Reason: _wasteForm.reason, WasteDate: _wasteForm.date };
   const ok = await sbRun(_sb.from('waste_log').insert(payload), 'บันทึกของเสียไม่สำเร็จ');
   if (ok === null) return;
   await adjustStockFG(_wasteForm.itemId, lot, -_wasteForm.qty);
-  bootstrap.Modal.getInstance(document.getElementById('wasteLotModal')).hide();
   await stockFgLoad();
-  wasteLoad();
+  await wasteLoad();
+  await _wasteQueueNext();
 }
 async function wasteDelete(id) {
   const w = _wasteCache.find(x => x.Waste_ID === id);
