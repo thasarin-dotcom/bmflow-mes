@@ -17306,14 +17306,23 @@ async function fgoutLoad() {
 }
 // ── รายการจัดส่งแบบกลุ่มตาม CO + ปริ้นใบส่งสินค้า (ใช้ระบบใบส่ง DN เดียวกับหน้า CO: delivery_notes / delivery_note_create) ──
 let _dlvRows = [], _dlvWd = {}, _dlvBusy = false;
-const _dlvCollapsed = new Set();
-function dlvToggle(oid) { if (_dlvCollapsed.has(oid)) _dlvCollapsed.delete(oid); else _dlvCollapsed.add(oid); _dlvRender(); }
+const _dlvOpenOverride = new Map();   // oid -> true/false, เซ็ตเฉพาะตอนผู้ใช้กดย่อ/ขยายเองเท่านั้น (ไม่งั้นใช้ค่า default ตามสถานะ)
+// default: ขยาย ยกเว้นกลุ่มที่ "ส่งถึงแล้ว" ครบทุกรายการ (ผู้ใช้ขอ 2026-12-10 "สถานะที่รอจัดส่ง ให้ขยายละเอียด / ตัวที่เป็น ส่งถึงแล้ว ให้ยุบเป็นค่าเริ่มต้น")
+function _dlvGroupOpen(oid, rows) {
+  if (_dlvOpenOverride.has(oid)) return _dlvOpenOverride.get(oid);
+  return !(rows.length && rows.every(d => d.Status === 'ส่งถึงแล้ว'));
+}
+function dlvToggle(oid) {
+  const rows = _dlvRows.filter(d => (d.Order_ID || '-') === oid);
+  _dlvOpenOverride.set(oid, !_dlvGroupOpen(oid, rows));
+  _dlvRender();
+}
 function _dlvRender() {
   const fgMap = Object.fromEntries(_fgMasterCache.map(f => [f.FG_ID, f]));
   const groups = new Map();
   _dlvRows.forEach(d => { const k = d.Order_ID || '-'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); });   // ลำดับ = CO ที่จัดส่งล่าสุดก่อน
   document.getElementById('deliveryTableBody').innerHTML = [...groups].map(([oid, rows]) => {
-    const co = _coCache.find(c => c.Order_ID === oid), open = !_dlvCollapsed.has(oid);
+    const co = _coCache.find(c => c.Order_ID === oid), open = _dlvGroupOpen(oid, rows);
     const wd0 = _dlvWd[rows[0].WD_Ref], fg0 = fgMap[wd0?.FG_ID || co?.FG_ID];
     const total = rows.reduce((s, d) => s + (Number(d.QtyDelivered) || 0), 0);
     const cnt = {};
