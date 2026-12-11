@@ -27,6 +27,8 @@
   .item-card .chevron { color: #94a3b8; transition: transform .15s; }
   .item-card.expanded .chevron { transform: rotate(180deg); }
   .lot-detail { border-top: 1px solid #e2e8f0; padding: 4px 14px 8px; }
+  .lot-detail .table-responsive { max-height: 60vh; overflow: auto; }
+  .lot-detail thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; box-shadow: 0 1px 0 #e2e8f0; }
   #lastUpdated { font-size: .8rem; color: #64748b; }
   .toolbar { position: sticky; top: 0; background: #f1f4f9; padding: 10px 0; z-index: 5; }
 </style>
@@ -84,31 +86,47 @@ async function pubStockLoad() {
   document.getElementById('lastUpdated').textContent = 'ข้อมูล ณ ' + new Date().toLocaleString('th-TH');
   pubRender();
 }
-// กด item-card แล้วกางดูรายละเอียด Lot (รายการสต็อกการ์ด แบบย่อ) — ผู้ใช้ขอ 2026-12-11 "กดไปที่ไหนให้แสดง
-// รายการสต็อกการ์ด" โหลดแบบ lazy ต่อรายการ (เรียกครั้งแรกตอนกดเท่านั้น) แล้ว cache ไว้ไม่ต้องโหลดซ้ำ
+// กด item-card แล้วกางดู "สต็อกการ์ด" แบบย่อ (ประวัติรับ/เบิก ไล่ยอดคงเหลือสะสม) — ผู้ใช้ขอ 2026-12-11
+// "เวลากดไปที่ตัวไหนให้ขึ้นข้อมูลแบบหน้าสต็อกการ์ด" โหลดแบบ lazy ต่อรายการ (เรียกครั้งแรกตอนกดเท่านั้น) แล้ว
+// cache ไว้ไม่ต้องโหลดซ้ำ — ⚠️ เป็นเวอร์ชันย่อ ไม่ครบ 100% เหมือนหน้า "สต็อกการ์ด" ในแอปหลัก (ดูหมายเหตุท้ายตาราง)
 let _pubExpanded = new Set();
-let _pubLotsCache = {};
+let _pubLedgerCache = {};
 const _pubKey = (type, id) => `${type}:${id}`;
 async function pubToggleLots(type, id) {
   const key = _pubKey(type, id);
   if (_pubExpanded.has(key)) { _pubExpanded.delete(key); pubRender(); return; }
   _pubExpanded.add(key);
   pubRender();
-  if (!_pubLotsCache[key]) {
-    const { data, error } = await _sb.rpc('public_stock_lots', { p_stock_type: type, p_item_id: id });
-    _pubLotsCache[key] = error ? [] : (data || []);
+  if (!_pubLedgerCache[key]) {
+    const { data, error } = await _sb.rpc('public_stock_ledger', { p_stock_type: type, p_item_id: id });
+    _pubLedgerCache[key] = error ? [] : (data || []);
   }
   pubRender();
 }
-function _pubLotDetailHTML(r) {
+function _pubLedgerHTML(r) {
   const key = _pubKey(r.stock_type, r.item_id);
-  const lots = _pubLotsCache[key];
-  if (!lots) return '<div class="text-muted small py-2"><i class="fa-solid fa-spinner fa-spin me-1"></i>กำลังโหลด...</div>';
-  if (!lots.length) return '<div class="text-muted small py-2">ไม่มีล็อตคงเหลือ</div>';
+  const rows = _pubLedgerCache[key];
+  if (!rows) return '<div class="text-muted small py-2"><i class="fa-solid fa-spinner fa-spin me-1"></i>กำลังโหลด...</div>';
+  if (!rows.length) return '<div class="text-muted small py-2">ไม่มีประวัติการเคลื่อนไหว</div>';
+  const last = rows[rows.length - 1];
+  const mismatch = Math.abs((last.running_balance ?? 0) - (r.qty ?? 0)) > 0.0005;
   return `<div class="table-responsive"><table class="table table-sm mb-0">
-    <thead><tr><th>Lot</th><th class="text-end">คงเหลือ</th><th>วันที่รับ/ผลิต</th><th>วันหมดอายุ</th></tr></thead>
-    <tbody>${lots.map(l => `<tr><td>${esc(l.lot)}</td><td class="text-end">${fmtQty(l.qty)} ${esc(l.unit || r.unit)}</td><td>${fmtDate(l.received_date)}</td><td>${fmtDate(l.exp_date)}</td></tr>`).join('')}</tbody>
-  </table></div>`;
+    <thead><tr><th>วันที่</th><th>ประเภท</th><th>รายการ/เอกสาร</th><th>Lot</th><th class="text-end">รับเข้า</th><th class="text-end">จ่ายออก</th><th class="text-end">คงเหลือสะสม</th></tr></thead>
+    <tbody>${rows.map(e => `<tr>
+      <td class="text-nowrap">${fmtDate(e.entry_date)}</td>
+      <td>${e.in_qty > 0 ? '<span class="badge bg-success">รับเข้า</span>' : '<span class="badge bg-danger">จ่ายออก</span>'}</td>
+      <td>${esc(e.label)}${e.ref ? `<div class="small text-muted">${esc(e.ref)}</div>` : ''}</td>
+      <td>${esc(e.lot)}</td>
+      <td class="text-end text-success">${e.in_qty > 0 ? fmtQty(e.in_qty) : ''}</td>
+      <td class="text-end text-danger">${e.out_qty > 0 ? fmtQty(e.out_qty) : ''}</td>
+      <td class="text-end fw-semibold">${fmtQty(e.running_balance)}</td>
+    </tr>`).join('')}</tbody>
+  </table></div>
+  <div class="small text-muted pt-2">
+    <i class="fa-solid fa-circle-info me-1"></i>ตารางนี้เป็นสต็อกการ์ดแบบย่อ ครอบคลุมรับเข้า/เบิกเข้าไลน์ผลิต/ของเสีย/ปรับยอดตรวจนับ/เบิกเบ็ดเตล็ด-โอนย้ายเท่านั้น
+    ไม่รวมรายการเตรียมวัตถุดิบและตัดตอนแพ็คกล่อง
+    ${mismatch ? `<br><span class="text-danger fw-semibold">คงเหลือสะสมท้ายตาราง (${fmtQty(last.running_balance)}) ไม่ตรงกับยอดคงเหลือจริงด้านบน (${fmtQty(r.qty)}) — รายการนี้มีการเคลื่อนไหวประเภทที่ไม่ได้รวมในตารางย่อนี้ ให้ถือยอดด้านบนเป็นยอดจริง</span>` : ''}
+  </div>`;
 }
 function pubRender() {
   const q = (document.getElementById('pubSearch').value || '').trim().toLowerCase();
@@ -130,7 +148,7 @@ function pubRender() {
         ${r.low ? '<span class="badge bg-danger">ติดลบ</span>' : ''}
         <i class="fa-solid fa-chevron-down chevron"></i>
       </div>
-      ${expanded ? `<div class="lot-detail">${_pubLotDetailHTML(r)}</div>` : ''}
+      ${expanded ? `<div class="lot-detail">${_pubLedgerHTML(r)}</div>` : ''}
     </div>`;
   }).join('') || '<div class="text-center text-muted py-4">ไม่พบรายการ</div>';
 }
