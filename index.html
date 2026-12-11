@@ -15678,9 +15678,14 @@ async function prodRecordPrint(id, combined = false) {
     const matched = (issAll || []).filter(r => r.RM_ID === b.RM_ID);
     let lotAlloc = _mergeLotAllocJs(matched.flatMap(r => Array.isArray(r.LotAlloc) ? r.LotAlloc : []));
     const isDed = b.MatType === 'FG' ? true : _isDeductAtProd(b.RM_ID);   // ส่วนประกอบ FG เบิกจริงเสมอ ไม่มีสูตร "Bulk ตามส่วนแบ่ง"
-    const qty = isDed
+    let qty = isDed
       ? matched.reduce((s, r) => s + (parseFloat(r.QtyIssued) || 0), 0)
       : (parseFloat(b.QtyPerUnit) || 0) * (h.QtyProduced || 0);
+    // ส่วนแบ่งของวัสดุ Bulk ที่เป็นแพ็คเกจจิ้ง/วัสดุสิ้นเปลือง (นับเป็นชิ้น) ปัดขึ้นเป็นจำนวนเต็มเสมอ (ผู้ใช้ขอ
+    // 2026-12-11 "กล่องนาฬิกาทรงกลม ตัดเป็นเศษ" — เดิมคำนวณตรงๆ จากสูตร×ยอดผลิต ไม่ได้ปัดแบบหน้าเบิกเข้าไลน์
+    // ผลิต (_issueQtyRound) เลยออกมาเป็นเศษ เช่น 14.4125 ทั้งที่จริงตัดเป็นกล่องเต็มเสมอ — รับทราบว่าถ้ามีหลาย
+    // รหัสแชร์วัสดุเดียวกัน ผลรวมหลังปัดขึ้นทีละรหัสอาจสูงกว่ายอดเบิกรวมจริงเล็กน้อย)
+    if (!isDed && _isPkgLike(rmMap[b.RM_ID]?.Category)) qty = Math.ceil(qty);
     if (isDed && !matched.length) return null;   // ยังไม่เคยบันทึกผลิตรหัสนี้ (ไม่มีรายการตัดจริง) — ข้าม
     if (!isDed && !matched.length) return null;   // วัสดุ Bulk ตัวนี้ไม่ได้เบิกให้ MO นี้เลย — ข้าม
     if (!isDed) {
@@ -15816,10 +15821,10 @@ async function prodRecordOpenForm(moId) {
   // "รหัสหลัก" ของ MO นี้ = แถวแรกเสมอ (ลบไม่ได้/สินค้าเปลี่ยนไม่ได้) เรนเดอร์เป็นแถวเดียวกับที่เพิ่มรหัสอื่น
   // ทีหลัง (ผู้ใช้ขอ 2026-11-25 "ไฮบริดมากกว่านี้ — ฝั่งซ้ายได้ทั้งหมดจะไม่มี ค่อยมาใส่ทีเดียวพร้อมเพื่อน")
   document.getElementById('pr-main-row').innerHTML = _prMainRowHTML(fg?.FG_Name || mo.FG_ID);
-  _modalClearErrors(['pr-qty', 'pr-lot']);
+  _modalClearErrors(['pr-gross', 'pr-lot']);
   // Lot ตั้งไว้ตั้งแต่ตอนวางแผน (MO.Lot) ให้ใช้ต่อเนื่องกันเป็นค่าเริ่มต้น — ยังแก้ได้ถ้าผลิตจริงต้องแยก Lot
   document.getElementById('pr-lot').value = mo.Lot || _genLotForDate(mo.PlanDate);
-  document.getElementById('pr-qty').value = grossDefault;
+  document.getElementById('pr-gross').value = grossDefault;
   document.getElementById('pr-qty-defect').value = 0;
   document.getElementById('pr-mfg').value = mfgDefault;
   document.getElementById('pr-exp').value = expDefault;
@@ -15831,19 +15836,33 @@ async function prodRecordOpenForm(moId) {
   await _rmUseLoadRows('pr', moId, mo.FG_ID);
   bootstrap.Modal.getOrCreateInstance(document.getElementById('prodRecordModal')).show();
 }
-// สุทธิ = ได้ทั้งหมด − เสีย (Scrap) เสมอ ไม่ให้ติดลบ (อ่านอย่างเดียว ผู้ใช้ขอ 2026-10-04 "จะได้ตี Scrap ถูก" —
-// เดิมมีแค่ช่องเดียว "จำนวนที่ผลิตได้จริง" กรอกตัวเลขสุทธิตรงๆ ไม่มีที่มาว่าเสียไปเท่าไหร่)
-// ผู้ใช้ขอ 2026-11-25 "ไฮบริดมากกว่านี้": ไม่เอาช่อง "ได้ทั้งหมด" แยกต่างหากฝั่งซ้ายแล้ว — ของดี/ของเสีย
-// กรอกตรงๆ ต่อรหัส (รวมถึงรหัสหลักของ MO เอง) "ได้ทั้งหมด" (QtyGross ที่บันทึกลง DB) คำนวณเป็นแค่ผลรวม
-// ของดี+ของเสียเบื้องหลัง ไม่ต้องให้ผู้ใช้กรอกเองซ้ำอีกช่อง
+// สุทธิ = ได้รวมทั้งหมด − เสีย (Scrap) เสมอ ไม่ให้ติดลบ (ของดี "อ่านอย่างเดียว" คำนวณอัตโนมัติ ผู้ใช้ขอ 2026-10-04
+// "จะได้ตี Scrap ถูก" — เดิมมีแค่ช่องเดียว "จำนวนที่ผลิตได้จริง" กรอกตัวเลขสุทธิตรงๆ ไม่มีที่มาว่าเสียไปเท่าไหร่)
+// ผู้ใช้ขอ 2026-11-25 "ไฮบริดมากกว่านี้" เปลี่ยนเป็นกรอกของดี/ของเสียตรงๆ แทน — ภายหลังผู้ใช้ขอกลับมาแบบเดิม
+// อีกครั้ง 2026-12-11 ("ตรงนี้ต้องเป็นได้รวมทั้งหมด ใส่ยอดของเสีย แล้วของดีจะอัตโนมัติ") จึงกลับไปใช้ "ได้รวม
+// ทั้งหมด" เป็นช่องกรอกหลักอีกครั้ง (ของดี = ได้รวมทั้งหมด − ของเสีย คำนวณอัตโนมัติ อ่านอย่างเดียว) ทั้งแถวหลัก
+// และแถวที่เพิ่มร่วม (_prExtraRowHTML) ให้สอดคล้องกันทั้งสองจุด
+function _prMainRecalc() {
+  const gross = parseFloat(document.getElementById('pr-gross').value) || 0;
+  const defect = parseFloat(document.getElementById('pr-qty-defect').value) || 0;
+  document.getElementById('pr-qty').value = Math.max(0, Math.round((gross - defect) * 10000) / 10000);
+}
+function _prExtraRowCalc(seq) {
+  const gross = parseFloat(document.getElementById(`pr-ex-gross-${seq}`).value) || 0;
+  const defect = parseFloat(document.getElementById(`pr-ex-defect-${seq}`).value) || 0;
+  document.getElementById(`pr-ex-qty-${seq}`).value = Math.max(0, Math.round((gross - defect) * 10000) / 10000);
+}
 function prQtyRecalc() {
+  _prMainRecalc();
   const qty = parseFloat(document.getElementById('pr-qty').value) || 0;
+  const gross = parseFloat(document.getElementById('pr-gross').value) || 0;
   const extra = _prExtraRows();
-  // เบิกตั้งต้นของวัตถุดิบ Bulk (ของกลาง เบิกรวมไว้ก่อนแล้ว) คำนวณจาก "ของดี" รวมของทุกรหัสเท่านั้น (ผู้ใช้ขอ
-  // 2026-11-25 "ให้ Bulk ตั้งต้น หารจำนวนที่ใช้ต่อหน่วย คูณจำนวนของดีของแต่ละสินค้า") — ไม่รวม "ของเสีย" เข้าไป
-  // ด้วย เพราะของเสียของแต่ละรหัสไม่ได้แปลว่าบรรจุภัณฑ์ที่ใช้ร่วมกันถูกใช้ไปเพิ่มตามนั้นเสมอ
-  const totalGood = qty + extra.reduce((s, r) => s + r.qty, 0);
-  _rmUsePackagingRecalc('pr', totalGood);
+  // เบิกตั้งต้นของวัตถุดิบ Bulk/แพ็คเกจจิ้ง (ของกลาง เบิกรวมไว้ก่อนแล้ว) คำนวณจาก "ได้รวมทั้งหมด" รวมของทุก
+  // รหัส (ผู้ใช้ขอ 2026-12-11 "ยอดเบิกตั้งต้นของแพ็ค ควรเป็นยอดได้รวมทั้งหมด ไม่ใช่แค่ยอดดี" — ของเสียของ
+  // ลูกประคบเกิดหลังห่อ/บรรจุแล้วเสมอ ห่อผ้า/ใส่ถุง/ผูกเชือก/ใส่กล่องไปแล้วก่อนจะรู้ว่าเสีย จึงต้องเบิกแพ็คเกจจิ้ง
+  // ตามยอดที่ผลิตจริงทั้งหมด ไม่ใช่แค่ยอดดีสุทธิ — กลับคำตัดสินใจเดิม 2026-11-25 ที่ตั้งใจไม่รวมของเสียเฉพาะจุดนี้)
+  const totalGross = gross + extra.reduce((s, r) => s + r.gross, 0);
+  _rmUsePackagingRecalc('pr', totalGross);
   _prDeductProdPreview(qty, extra);
 }
 // แถว "รหัสหลัก" ของ MO นี้ — ลบไม่ได้/เปลี่ยนสินค้าไม่ได้ (ต่างจากแถวที่เพิ่มทีหลัง) แต่ใช้ id เดิม (pr-lot/
@@ -15852,19 +15871,23 @@ function _prMainRowHTML(fgName) {
   return `<div class="border rounded p-2 mb-2">
     <div class="row g-2">
       <div class="col-12"><span class="fw-semibold">${esc(fgName)}</span> <span class="badge bg-light text-dark border">รหัสหลักของ MO</span></div>
-      <div class="col-4">
+      <div class="col-3">
         <label class="form-label small mb-1">Lot<span class="text-danger">*</span></label>
         <input id="pr-lot" class="form-control form-control-sm">
         <div class="invalid-feedback" id="pr-lot-err"></div>
       </div>
-      <div class="col-4">
-        <label class="form-label small mb-1">ของดี<span class="text-danger">*</span></label>
-        <input id="pr-qty" type="number" min="0" step="any" class="form-control form-control-sm" oninput="window._prGrossTouched = true; prQtyRecalc()">
-        <div class="invalid-feedback" id="pr-qty-err"></div>
+      <div class="col-3">
+        <label class="form-label small mb-1">ได้รวมทั้งหมด<span class="text-danger">*</span></label>
+        <input id="pr-gross" type="number" min="0" step="any" class="form-control form-control-sm" oninput="window._prGrossTouched = true; prQtyRecalc()">
+        <div class="invalid-feedback" id="pr-gross-err"></div>
       </div>
-      <div class="col-4">
+      <div class="col-3">
         <label class="form-label small mb-1">ของเสีย</label>
         <input id="pr-qty-defect" type="number" min="0" step="any" class="form-control form-control-sm" oninput="prQtyRecalc()">
+      </div>
+      <div class="col-3">
+        <label class="form-label small mb-1">ของดี (อัตโนมัติ)</label>
+        <input id="pr-qty" type="number" class="form-control form-control-sm bg-light" readonly tabindex="-1">
       </div>
     </div>
   </div>`;
@@ -15887,13 +15910,17 @@ function _prExtraRowHTML(seq) {
         <label class="form-label small mb-1">Lot</label>
         <input class="form-control form-control-sm" id="pr-ex-lot-${seq}">
       </div>
-      <div class="col-6">
-        <label class="form-label small mb-1">ของดี</label>
-        <input type="number" min="0" step="any" class="form-control form-control-sm" id="pr-ex-qty-${seq}" oninput="prExtraRecalc(${seq})">
+      <div class="col-4">
+        <label class="form-label small mb-1">ได้รวมทั้งหมด</label>
+        <input type="number" min="0" step="any" class="form-control form-control-sm" id="pr-ex-gross-${seq}" oninput="prExtraRecalc(${seq})">
       </div>
-      <div class="col-6">
+      <div class="col-4">
         <label class="form-label small mb-1">ของเสีย</label>
         <input type="number" min="0" step="any" class="form-control form-control-sm" id="pr-ex-defect-${seq}" oninput="prExtraRecalc(${seq})">
+      </div>
+      <div class="col-4">
+        <label class="form-label small mb-1">ของดี (อัตโนมัติ)</label>
+        <input type="number" class="form-control form-control-sm bg-light" id="pr-ex-qty-${seq}" readonly tabindex="-1">
       </div>
     </div>
   </div>`;
@@ -15926,7 +15953,7 @@ function prRemoveExtraRow(seq) {
   prQtyRecalc();
 }
 function prExtraFgChanged() { prQtyRecalc(); }
-function prExtraRecalc() { prQtyRecalc(); }
+function prExtraRecalc(seq) { _prExtraRowCalc(seq); prQtyRecalc(); }
 function _prExtraRows() {
   return [...document.querySelectorAll('#pr-extra-rows [data-seq]')].map(div => {
     const seq = div.dataset.seq;
@@ -15935,6 +15962,7 @@ function _prExtraRows() {
       lot: document.getElementById(`pr-ex-lot-${seq}`).value.trim(),
       qty: parseFloat(document.getElementById(`pr-ex-qty-${seq}`).value) || 0,
       defect: parseFloat(document.getElementById(`pr-ex-defect-${seq}`).value) || 0,
+      gross: parseFloat(document.getElementById(`pr-ex-gross-${seq}`).value) || 0,
     };
   });
 }
@@ -16326,19 +16354,19 @@ async function prodRecordModalSaveOnce(btn) {
   try { await prodRecordModalSave(); } finally { btn.disabled = false; }
 }
 async function prodRecordModalSave() {
-  _modalClearErrors(['pr-qty', 'pr-lot']);
-  const qty = parseFloat(document.getElementById('pr-qty').value);
+  _modalClearErrors(['pr-gross', 'pr-lot']);
+  const gross = parseFloat(document.getElementById('pr-gross').value) || 0;
   const defect = parseFloat(document.getElementById('pr-qty-defect').value) || 0;
-  const gross = qty + defect;   // "ได้ทั้งหมด" ไม่มีช่องให้กรอกแยกแล้ว (ผู้ใช้ขอ 2026-11-25) — คำนวณเป็นแค่ผลรวมของดี+ของเสียเพื่อเก็บลง QtyGross
+  const qty = parseFloat(document.getElementById('pr-qty').value) || 0;   // ของดี — คำนวณอัตโนมัติจาก gross − defect (_prMainRecalc)
   const lot = document.getElementById('pr-lot').value.trim();
-  if (!(qty > 0)) { _modalShowError('pr-qty', 'กรอก "ของดี" ให้มากกว่า 0'); return; }
+  if (!(qty > 0)) { _modalShowError('pr-gross', 'กรอก "ได้รวมทั้งหมด" ให้มากกว่าของเสีย (ของดีต้องมากกว่า 0)'); return; }
   if (!lot) { _modalShowError('pr-lot', 'กรอก Lot'); return; }
-  // ยอด "ของดี" ยังเป็นค่าตามแผนที่ระบบใส่ให้ (ไม่ได้พิมพ์เอง) — กันบันทึกยอดตามแผนแทนยอดจริงโดยไม่ตั้งใจ (ผู้ใช้ขอ 2026-11-12)
-  if (!window._prGrossTouched && qty === window._prGrossPlan) {
+  // ยอด "ได้รวมทั้งหมด" ยังเป็นค่าตามแผนที่ระบบใส่ให้ (ไม่ได้พิมพ์เอง) — กันบันทึกยอดตามแผนแทนยอดจริงโดยไม่ตั้งใจ (ผู้ใช้ขอ 2026-11-12)
+  if (!window._prGrossTouched && gross === window._prGrossPlan) {
     const c0 = await Swal.fire({ icon: 'question', title: 'ยืนยันยอดที่ผลิตได้',
-      html: `ช่อง "ของดี" ยังเป็นยอดตามแผน <b>${_bomFmtQty(qty)}</b> ที่ระบบใส่ให้ — ผลิตได้จริงเท่านี้ใช่ไหม?`,
+      html: `ช่อง "ได้รวมทั้งหมด" ยังเป็นยอดตามแผน <b>${_bomFmtQty(gross)}</b> ที่ระบบใส่ให้ — ผลิตได้จริงเท่านี้ใช่ไหม?`,
       showCancelButton: true, confirmButtonText: 'ใช่ ผลิตได้เท่านี้', cancelButtonText: 'กลับไปแก้' });
-    if (!c0.isConfirmed) { document.getElementById('pr-qty').focus(); document.getElementById('pr-qty').select(); return; }
+    if (!c0.isConfirmed) { document.getElementById('pr-gross').focus(); document.getElementById('pr-gross').select(); return; }
   }
   // วัตถุดิบที่ใช้จริง: ตรวจก่อนบันทึก (เก็บเฉพาะแถวที่ค่าต่างจากที่เบิกไปเดิมไว้ใช้ทีหลัง ไม่ต้องยิง RPC เปล่าๆ)
   const rmCorrections = _rmUseReadCorrections('pr');
@@ -16351,7 +16379,7 @@ async function prodRecordModalSave() {
   const extraRows = _prExtraRows().filter(r => r.fgId || r.qty > 0 || r.defect > 0 || r.lot);
   for (const r of extraRows) {
     if (!r.fgId) { Swal.fire('ข้อมูลไม่ครบ', 'เลือกสินค้าให้ครบทุกแถวที่เพิ่ม หรือกดลบแถวที่ไม่ได้ใช้ออก', 'warning'); return; }
-    if (!(r.qty > 0)) { Swal.fire('ข้อมูลไม่ครบ', `กรอก "ของดี" ของ ${esc(_fgName(r.fgId))} ให้มากกว่า 0`, 'warning'); return; }
+    if (!(r.qty > 0)) { Swal.fire('ข้อมูลไม่ครบ', `กรอก "ได้รวมทั้งหมด" ของ ${esc(_fgName(r.fgId))} ให้มากกว่าของเสีย (ของดีต้องมากกว่า 0)`, 'warning'); return; }
     if (!r.lot) { Swal.fire('ข้อมูลไม่ครบ', `กรอก Lot ของ ${esc(_fgName(r.fgId))}`, 'warning'); return; }
   }
   const changedCount = rmCorrections.filter(c => Math.abs(c.actual - c.original) > 1e-9).length;
