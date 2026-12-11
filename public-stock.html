@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>BM Flow — แดชบอร์ดสต็อก (สำหรับบัญชี)</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --primary-blue: #264984; }
+  body { font-family: 'Sarabun', sans-serif; background: #f1f4f9; color: #1e293b; }
+  .topbar { background: var(--primary-blue); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .topbar img { height: 34px; }
+  .topbar .sub { opacity: .8; font-size: .82rem; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .nav-tabs .nav-link.active { font-weight: 600; color: var(--primary-blue); }
+  .status-low { border-left: 4px solid #dc3545; }
+  .status-ok { border-left: 4px solid #22c55e; }
+  .item-card { background: #fff; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.06); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .item-card .code { font-size: .74rem; color: #64748b; }
+  .item-card .name { font-weight: 600; margin-right: auto; }
+  .item-card .qty { font-weight: 700; color: var(--primary-blue); }
+  #lastUpdated { font-size: .8rem; color: #64748b; }
+  .toolbar { position: sticky; top: 0; background: #f1f4f9; padding: 10px 0; z-index: 5; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <img src="assets/logo-blooming.webp" alt="Blooming">
+  <div>
+    <div class="fw-bold">แดชบอร์ดสต็อก — BM Flow</div>
+    <div class="sub">ยอดคงเหลือวัตถุดิบ / แพ็คเกจจิ้ง / สินค้าสำเร็จรูป (FG) — สำหรับบัญชีดูยอด</div>
+  </div>
+  <button class="btn btn-sm btn-light ms-auto" onclick="pubStockLoad()"><i class="fa-solid fa-rotate-right me-1"></i>รีเฟรช</button>
+</div>
+<div class="wrap">
+  <div class="toolbar d-flex flex-wrap gap-2 align-items-center">
+    <ul class="nav nav-tabs flex-grow-1" id="pubTabs">
+      <li class="nav-item"><a class="nav-link active" href="#" onclick="pubSetTab('RM');return false;">สต็อกวัตถุดิบ</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="pubSetTab('PKG');return false;">สต็อกแพ็คเกจจิ้ง</a></li>
+      <li class="nav-item"><a class="nav-link" href="#" onclick="pubSetTab('FG');return false;">สต็อกสินค้าสำเร็จรูป (FG)</a></li>
+    </ul>
+    <select id="pubStatusFilter" class="form-select form-select-sm w-auto" onchange="pubRender()">
+      <option value="">ทุกสถานะ</option>
+      <option value="low">ต่ำกว่าขั้นต่ำ/ติดลบ</option>
+      <option value="ok">ปกติ</option>
+    </select>
+    <input class="form-control form-control-sm" style="max-width:200px" id="pubSearch" placeholder="ค้นหารายการ..." oninput="pubRender()">
+  </div>
+  <div id="lastUpdated" class="mb-2"></div>
+  <div id="pubList"></div>
+</div>
+<script>
+const SUPABASE_URL  = 'https://mdoqkqvgkpnsmrybzbwn.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kb3FrcXZna3Buc21yeWJ6YnduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzA5NzMsImV4cCI6MjEwNTkwNjk3M30.f1_XyuVccNrIkPLdz_Xuf3SX71uFAF5q69StJdOsce0';
+const _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtQty = n => (Math.round((parseFloat(n) || 0) * 1000) / 1000).toLocaleString('th-TH', { maximumFractionDigits: 3 });
+const fmtDate = d => d ? new Date(d).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
+
+let _pubRows = [], _pubTab = 'RM';
+function pubSetTab(t) {
+  _pubTab = t;
+  document.querySelectorAll('#pubTabs .nav-link').forEach(a => a.classList.remove('active'));
+  [...document.querySelectorAll('#pubTabs .nav-link')].find(a => a.textContent.includes(
+    t === 'RM' ? 'วัตถุดิบ' : t === 'PKG' ? 'แพ็คเกจจิ้ง' : 'FG')).classList.add('active');
+  pubRender();
+}
+async function pubStockLoad() {
+  document.getElementById('pubList').innerHTML = '<div class="text-center text-muted py-4"><i class="fa-solid fa-spinner fa-spin me-1"></i>กำลังโหลด...</div>';
+  const { data, error } = await _sb.rpc('public_stock_dashboard');
+  if (error) {
+    document.getElementById('pubList').innerHTML = `<div class="alert alert-danger">โหลดข้อมูลไม่สำเร็จ: ${esc(error.message)}</div>`;
+    return;
+  }
+  _pubRows = data || [];
+  document.getElementById('lastUpdated').textContent = 'ข้อมูล ณ ' + new Date().toLocaleString('th-TH');
+  pubRender();
+}
+function pubRender() {
+  const q = (document.getElementById('pubSearch').value || '').trim().toLowerCase();
+  const statusF = document.getElementById('pubStatusFilter').value;
+  const rows = _pubRows.filter(r => r.stock_type === _pubTab
+    && (!q || [r.item_id, r.item_name].join(' ').toLowerCase().includes(q)))
+    .map(r => ({ ...r, low: r.qty < 0 || r.qty < (r.min_stock || 0) }))
+    .filter(r => !statusF || (statusF === 'low' ? r.low : !r.low))
+    .sort((a, b) => (a.category || '').localeCompare(b.category || '', 'th') || (a.item_name || '').localeCompare(b.item_name || '', 'th'));
+  document.getElementById('pubList').innerHTML = rows.map(r => `
+    <div class="item-card ${r.low ? 'status-low' : 'status-ok'}">
+      <span class="code">${esc(r.item_id)}</span>
+      <span class="name">${esc(r.item_name)}</span>
+      ${r.lot_count ? `<span class="badge text-bg-light border text-muted">${r.lot_count} ล็อต</span>` : ''}
+      ${r.nearest_exp ? `<span class="badge text-bg-light border text-muted"><i class="fa-regular fa-calendar me-1"></i>ใกล้หมดอายุ ${fmtDate(r.nearest_exp)}</span>` : ''}
+      <span class="qty">${fmtQty(r.qty)}</span><span class="text-muted">${esc(r.unit)}</span>
+      ${r.min_stock ? `<span class="small text-muted">(ขั้นต่ำ ${fmtQty(r.min_stock)})</span>` : ''}
+      ${r.low ? '<span class="badge bg-danger">ต่ำกว่าขั้นต่ำ/ติดลบ</span>' : ''}
+    </div>`).join('') || '<div class="text-center text-muted py-4">ไม่พบรายการ</div>';
+}
+pubStockLoad();
+</script>
+</body>
+</html>
