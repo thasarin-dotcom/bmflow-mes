@@ -19,10 +19,14 @@
   .nav-tabs .nav-link.active { font-weight: 600; color: var(--primary-blue); }
   .status-low { border-left: 4px solid #dc3545; }
   .status-ok { border-left: 4px solid #22c55e; }
-  .item-card { background: #fff; border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.06); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .item-group { background: #fff; border-radius: 10px; margin-bottom: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.06); overflow: hidden; }
+  .item-card { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; cursor: pointer; }
   .item-card .code { font-size: .74rem; color: #64748b; }
   .item-card .name { font-weight: 600; margin-right: auto; }
   .item-card .qty { font-weight: 700; color: var(--primary-blue); }
+  .item-card .chevron { color: #94a3b8; transition: transform .15s; }
+  .item-card.expanded .chevron { transform: rotate(180deg); }
+  .lot-detail { border-top: 1px solid #e2e8f0; padding: 4px 14px 8px; }
   #lastUpdated { font-size: .8rem; color: #64748b; }
   .toolbar { position: sticky; top: 0; background: #f1f4f9; padding: 10px 0; z-index: 5; }
 </style>
@@ -45,7 +49,7 @@
     </ul>
     <select id="pubStatusFilter" class="form-select form-select-sm w-auto" onchange="pubRender()">
       <option value="">ทุกสถานะ</option>
-      <option value="low">ต่ำกว่าขั้นต่ำ/ติดลบ</option>
+      <option value="low">ติดลบ</option>
       <option value="ok">ปกติ</option>
     </select>
     <input class="form-control form-control-sm" style="max-width:200px" id="pubSearch" placeholder="ค้นหารายการ..." oninput="pubRender()">
@@ -80,24 +84,55 @@ async function pubStockLoad() {
   document.getElementById('lastUpdated').textContent = 'ข้อมูล ณ ' + new Date().toLocaleString('th-TH');
   pubRender();
 }
+// กด item-card แล้วกางดูรายละเอียด Lot (รายการสต็อกการ์ด แบบย่อ) — ผู้ใช้ขอ 2026-12-11 "กดไปที่ไหนให้แสดง
+// รายการสต็อกการ์ด" โหลดแบบ lazy ต่อรายการ (เรียกครั้งแรกตอนกดเท่านั้น) แล้ว cache ไว้ไม่ต้องโหลดซ้ำ
+let _pubExpanded = new Set();
+let _pubLotsCache = {};
+const _pubKey = (type, id) => `${type}:${id}`;
+async function pubToggleLots(type, id) {
+  const key = _pubKey(type, id);
+  if (_pubExpanded.has(key)) { _pubExpanded.delete(key); pubRender(); return; }
+  _pubExpanded.add(key);
+  pubRender();
+  if (!_pubLotsCache[key]) {
+    const { data, error } = await _sb.rpc('public_stock_lots', { p_stock_type: type, p_item_id: id });
+    _pubLotsCache[key] = error ? [] : (data || []);
+  }
+  pubRender();
+}
+function _pubLotDetailHTML(r) {
+  const key = _pubKey(r.stock_type, r.item_id);
+  const lots = _pubLotsCache[key];
+  if (!lots) return '<div class="text-muted small py-2"><i class="fa-solid fa-spinner fa-spin me-1"></i>กำลังโหลด...</div>';
+  if (!lots.length) return '<div class="text-muted small py-2">ไม่มีล็อตคงเหลือ</div>';
+  return `<div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Lot</th><th class="text-end">คงเหลือ</th><th>วันที่รับ/ผลิต</th><th>วันหมดอายุ</th></tr></thead>
+    <tbody>${lots.map(l => `<tr><td>${esc(l.lot)}</td><td class="text-end">${fmtQty(l.qty)} ${esc(l.unit || r.unit)}</td><td>${fmtDate(l.received_date)}</td><td>${fmtDate(l.exp_date)}</td></tr>`).join('')}</tbody>
+  </table></div>`;
+}
 function pubRender() {
   const q = (document.getElementById('pubSearch').value || '').trim().toLowerCase();
   const statusF = document.getElementById('pubStatusFilter').value;
   const rows = _pubRows.filter(r => r.stock_type === _pubTab
     && (!q || [r.item_id, r.item_name].join(' ').toLowerCase().includes(q)))
-    .map(r => ({ ...r, low: r.qty < 0 || r.qty < (r.min_stock || 0) }))
+    .map(r => ({ ...r, low: r.qty < 0 }))
     .filter(r => !statusF || (statusF === 'low' ? r.low : !r.low))
     .sort((a, b) => (a.category || '').localeCompare(b.category || '', 'th') || (a.item_name || '').localeCompare(b.item_name || '', 'th'));
-  document.getElementById('pubList').innerHTML = rows.map(r => `
-    <div class="item-card ${r.low ? 'status-low' : 'status-ok'}">
-      <span class="code">${esc(r.item_id)}</span>
-      <span class="name">${esc(r.item_name)}</span>
-      ${r.lot_count ? `<span class="badge text-bg-light border text-muted">${r.lot_count} ล็อต</span>` : ''}
-      ${r.nearest_exp ? `<span class="badge text-bg-light border text-muted"><i class="fa-regular fa-calendar me-1"></i>ใกล้หมดอายุ ${fmtDate(r.nearest_exp)}</span>` : ''}
-      <span class="qty">${fmtQty(r.qty)}</span><span class="text-muted">${esc(r.unit)}</span>
-      ${r.min_stock ? `<span class="small text-muted">(ขั้นต่ำ ${fmtQty(r.min_stock)})</span>` : ''}
-      ${r.low ? '<span class="badge bg-danger">ต่ำกว่าขั้นต่ำ/ติดลบ</span>' : ''}
-    </div>`).join('') || '<div class="text-center text-muted py-4">ไม่พบรายการ</div>';
+  document.getElementById('pubList').innerHTML = rows.map(r => {
+    const key = _pubKey(r.stock_type, r.item_id);
+    const expanded = _pubExpanded.has(key);
+    return `<div class="item-group ${r.low ? 'status-low' : 'status-ok'}">
+      <div class="item-card${expanded ? ' expanded' : ''}" onclick="pubToggleLots('${esc(r.stock_type)}','${esc(r.item_id)}')">
+        <span class="code">${esc(r.item_id)}</span>
+        <span class="name">${esc(r.item_name)}</span>
+        ${r.lot_count ? `<span class="badge text-bg-light border text-muted">${r.lot_count} ล็อต</span>` : ''}
+        <span class="qty">${fmtQty(r.qty)}</span><span class="text-muted">${esc(r.unit)}</span>
+        ${r.low ? '<span class="badge bg-danger">ติดลบ</span>' : ''}
+        <i class="fa-solid fa-chevron-down chevron"></i>
+      </div>
+      ${expanded ? `<div class="lot-detail">${_pubLotDetailHTML(r)}</div>` : ''}
+    </div>`;
+  }).join('') || '<div class="text-center text-muted py-4">ไม่พบรายการ</div>';
 }
 pubStockLoad();
 </script>
