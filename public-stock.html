@@ -10,12 +10,14 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-  :root { --primary-blue: #264984; }
+  :root { --primary-blue: #264984; --topbar-h: 64px; }
   body { font-family: 'Sarabun', sans-serif; background: #f1f4f9; color: #1e293b; }
-  .topbar { background: var(--primary-blue); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .topbar { background: var(--primary-blue); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    position: sticky; top: 0; z-index: 30; min-height: var(--topbar-h); box-sizing: border-box; }
   .topbar img { height: 34px; }
   .topbar .sub { opacity: .8; font-size: .82rem; }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; transition: width .25s ease, max-width .25s ease, margin .25s ease; }
+  body.sc-drawer-open .wrap { width: 40%; max-width: none; margin: 0; }
   .nav-tabs .nav-link.active { font-weight: 600; color: var(--primary-blue); }
   .status-low { border-left: 4px solid #dc3545; }
   .status-ok { border-left: 4px solid #22c55e; }
@@ -24,13 +26,19 @@
   .item-card .code { font-size: .74rem; color: #64748b; }
   .item-card .name { font-weight: 600; margin-right: auto; }
   .item-card .qty { font-weight: 700; color: var(--primary-blue); }
-  .item-card .chevron { color: #94a3b8; transition: transform .15s; }
-  .item-card.expanded .chevron { transform: rotate(180deg); }
-  .lot-detail { border-top: 1px solid #e2e8f0; padding: 4px 14px 8px; }
-  .lot-detail .table-responsive { max-height: 60vh; overflow: auto; }
-  .lot-detail thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; box-shadow: 0 1px 0 #e2e8f0; }
+  .item-card.active { outline: 2px solid var(--primary-blue); }
+  .loc-line { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
+  .loc-chip { font-size: .72rem; background: #eef2f8; color: #475569; border-radius: 6px; padding: 1px 7px; }
+  .loc-chip b { color: #1e293b; font-weight: 600; }
   #lastUpdated { font-size: .8rem; color: #64748b; }
-  .toolbar { position: sticky; top: 0; background: #f1f4f9; padding: 10px 0; z-index: 5; }
+  .toolbar { position: sticky; top: var(--topbar-h); background: #f1f4f9; padding: 10px 0; z-index: 5; }
+  .sc-drawer { position: fixed; top: 0; right: 0; width: 60%; height: 100vh; background: #fff; box-shadow: -6px 0 18px rgba(0,0,0,.15);
+    transform: translateX(100%); transition: transform .25s ease; z-index: 40; display: flex; flex-direction: column; }
+  .sc-drawer.open { transform: translateX(0); }
+  .sc-drawer-head { padding: 14px 18px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .sc-drawer-head .name { font-weight: 700; margin-right: auto; }
+  .sc-drawer-body { padding: 0 18px 18px; overflow: auto; flex: 1; }
+  .sc-drawer-body thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; box-shadow: 0 1px 0 #e2e8f0; }
 </style>
 </head>
 <body>
@@ -59,6 +67,13 @@
   <div id="lastUpdated" class="mb-2"></div>
   <div id="pubList"></div>
 </div>
+<div class="sc-drawer" id="scDrawer">
+  <div class="sc-drawer-head">
+    <span class="name" id="scDrawerTitle"></span>
+    <button class="btn btn-sm btn-light" onclick="pubCloseDrawer()"><i class="fa-solid fa-xmark me-1"></i>ปิด</button>
+  </div>
+  <div class="sc-drawer-body" id="scDrawerBody"></div>
+</div>
 <script>
 const SUPABASE_URL  = 'https://mdoqkqvgkpnsmrybzbwn.supabase.co';
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kb3FrcXZna3Buc21yeWJ6YnduIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzA5NzMsImV4cCI6MjEwNTkwNjk3M30.f1_XyuVccNrIkPLdz_Xuf3SX71uFAF5q69StJdOsce0';
@@ -86,31 +101,46 @@ async function pubStockLoad() {
   document.getElementById('lastUpdated').textContent = 'ข้อมูล ณ ' + new Date().toLocaleString('th-TH');
   pubRender();
 }
-// กด item-card แล้วกางดู "สต็อกการ์ด" แบบย่อ (ประวัติรับ/เบิก ไล่ยอดคงเหลือสะสม) — ผู้ใช้ขอ 2026-12-11
-// "เวลากดไปที่ตัวไหนให้ขึ้นข้อมูลแบบหน้าสต็อกการ์ด" โหลดแบบ lazy ต่อรายการ (เรียกครั้งแรกตอนกดเท่านั้น) แล้ว
-// cache ไว้ไม่ต้องโหลดซ้ำ — ⚠️ เป็นเวอร์ชันย่อ ไม่ครบ 100% เหมือนหน้า "สต็อกการ์ด" ในแอปหลัก (ดูหมายเหตุท้ายตาราง)
-let _pubExpanded = new Set();
+// กด item-card แล้วเด้งหน้าต่าง "สต็อกการ์ด" แบบย่อ (ประวัติรับ/เบิก ไล่ยอดคงเหลือสะสม) ขึ้นมาทางขวา 60%
+// ของจอ ผลักรายการพื้นหลังไปทางซ้าย — ผู้ใช้ขอ 2026-12-11 รอบสอง "ให้เด้งเป็นสต็อกการ์ด ที่หน้าต่างด้านขวา 60%
+// เลื่อนรายการพื้นหลังมาทางซ้าย" (รอบแรกทำเป็นกางแถวใต้การ์ดแทน ผู้ใช้ขอเปลี่ยนเป็นแบบ drawer ด้านขวานี้)
+// โหลดแบบ lazy ต่อรายการ (เรียกครั้งแรกตอนกดเท่านั้น) แล้ว cache ไว้ไม่ต้องโหลดซ้ำ — ⚠️ เป็นเวอร์ชันย่อ ไม่ครบ
+// 100% เหมือนหน้า "สต็อกการ์ด" ในแอปหลัก (ดูหมายเหตุท้ายตาราง)
 let _pubLedgerCache = {};
+let _pubActiveKey = null;
 const _pubKey = (type, id) => `${type}:${id}`;
+function pubCloseDrawer() {
+  _pubActiveKey = null;
+  document.getElementById('scDrawer').classList.remove('open');
+  document.body.classList.remove('sc-drawer-open');
+  pubRender();
+}
 async function pubToggleLots(type, id) {
   const key = _pubKey(type, id);
-  if (_pubExpanded.has(key)) { _pubExpanded.delete(key); pubRender(); return; }
-  _pubExpanded.add(key);
+  if (_pubActiveKey === key) { pubCloseDrawer(); return; }
+  _pubActiveKey = key;
+  document.getElementById('scDrawer').classList.add('open');
+  document.body.classList.add('sc-drawer-open');
+  const r = _pubRows.find(x => _pubKey(x.stock_type, x.item_id) === key);
+  document.getElementById('scDrawerTitle').textContent = r ? `${r.item_id} — ${r.item_name}` : '';
   pubRender();
+  _pubRenderDrawerBody();
   if (!_pubLedgerCache[key]) {
     const { data, error } = await _sb.rpc('public_stock_ledger', { p_stock_type: type, p_item_id: id });
     _pubLedgerCache[key] = error ? [] : (data || []);
   }
-  pubRender();
+  _pubRenderDrawerBody();
 }
-function _pubLedgerHTML(r) {
-  const key = _pubKey(r.stock_type, r.item_id);
-  const rows = _pubLedgerCache[key];
-  if (!rows) return '<div class="text-muted small py-2"><i class="fa-solid fa-spinner fa-spin me-1"></i>กำลังโหลด...</div>';
-  if (!rows.length) return '<div class="text-muted small py-2">ไม่มีประวัติการเคลื่อนไหว</div>';
+function _pubRenderDrawerBody() {
+  const body = document.getElementById('scDrawerBody');
+  if (!_pubActiveKey) { body.innerHTML = ''; return; }
+  const r = _pubRows.find(x => _pubKey(x.stock_type, x.item_id) === _pubActiveKey);
+  const rows = _pubLedgerCache[_pubActiveKey];
+  if (!rows) { body.innerHTML = '<div class="text-muted small py-3"><i class="fa-solid fa-spinner fa-spin me-1"></i>กำลังโหลด...</div>'; return; }
+  if (!rows.length) { body.innerHTML = '<div class="text-muted small py-3">ไม่มีประวัติการเคลื่อนไหว</div>'; return; }
   const last = rows[rows.length - 1];
-  const mismatch = Math.abs((last.running_balance ?? 0) - (r.qty ?? 0)) > 0.0005;
-  return `<div class="table-responsive"><table class="table table-sm mb-0">
+  const mismatch = Math.abs((last.running_balance ?? 0) - (r?.qty ?? 0)) > 0.0005;
+  body.innerHTML = `<div class="table-responsive"><table class="table table-sm mb-0">
     <thead><tr><th>วันที่</th><th>ประเภท</th><th>รายการ/เอกสาร</th><th>Lot</th><th class="text-end">รับเข้า</th><th class="text-end">จ่ายออก</th><th class="text-end">คงเหลือสะสม</th></tr></thead>
     <tbody>${rows.map(e => `<tr>
       <td class="text-nowrap">${fmtDate(e.entry_date)}</td>
@@ -123,10 +153,17 @@ function _pubLedgerHTML(r) {
     </tr>`).join('')}</tbody>
   </table></div>
   <div class="small text-muted pt-2">
-    <i class="fa-solid fa-circle-info me-1"></i>ตารางนี้เป็นสต็อกการ์ดแบบย่อ ครอบคลุมรับเข้า/เบิกเข้าไลน์ผลิต/ของเสีย/ปรับยอดตรวจนับ/เบิกเบ็ดเตล็ด-โอนย้ายเท่านั้น
-    ไม่รวมรายการเตรียมวัตถุดิบและตัดตอนแพ็คกล่อง
-    ${mismatch ? `<br><span class="text-danger fw-semibold">คงเหลือสะสมท้ายตาราง (${fmtQty(last.running_balance)}) ไม่ตรงกับยอดคงเหลือจริงด้านบน (${fmtQty(r.qty)}) — รายการนี้มีการเคลื่อนไหวประเภทที่ไม่ได้รวมในตารางย่อนี้ ให้ถือยอดด้านบนเป็นยอดจริง</span>` : ''}
+    <i class="fa-solid fa-circle-info me-1"></i>ตารางนี้เป็นสต็อกการ์ดแบบย่อ ครอบคลุมรับเข้า/เบิกเข้าไลน์ผลิต/ของเสีย/ปรับยอดตรวจนับ/เบิกเบ็ดเตล็ด-โอนย้าย/เตรียมวัตถุดิบ
+    ไม่รวมเฉพาะกรณีตัดตอนแพ็คกล่อง
+    ${mismatch ? `<br><span class="text-danger fw-semibold">คงเหลือสะสมท้ายตาราง (${fmtQty(last.running_balance)}) ไม่ตรงกับยอดคงเหลือจริงด้านบน (${fmtQty(r?.qty)}) — รายการนี้มีการเคลื่อนไหวประเภทที่ไม่ได้รวมในตารางย่อนี้ ให้ถือยอดด้านบนเป็นยอดจริง</span>` : ''}
   </div>`;
+}
+// แยกยอดตามคลัง/ที่เก็บ ใต้แต่ละการ์ด — ผู้ใช้ขอ 2026-12-11 "ใส่ด้วยว่าสต็อกคลังไหน เท่าไหร่" ข้อมูลมาจากคอลัมน์
+// "locations" ใหม่ของ public_stock_dashboard (รวมยอดข้ามล็อตแล้ว แยกตามชื่อที่เก็บ เรียงมาก→น้อย)
+function _pubLocChipsHTML(r) {
+  if (!Array.isArray(r.locations) || !r.locations.length) return '';
+  return `<div class="w-100 loc-line">${r.locations.map(l =>
+    `<span class="loc-chip">${esc(l.location)} <b>${fmtQty(l.qty)}</b></span>`).join('')}</div>`;
 }
 function pubRender() {
   const q = (document.getElementById('pubSearch').value || '').trim().toLowerCase();
@@ -135,20 +172,20 @@ function pubRender() {
     && (!q || [r.item_id, r.item_name].join(' ').toLowerCase().includes(q)))
     .map(r => ({ ...r, low: r.qty < 0 }))
     .filter(r => !statusF || (statusF === 'low' ? r.low : !r.low))
-    .sort((a, b) => (a.category || '').localeCompare(b.category || '', 'th') || (a.item_name || '').localeCompare(b.item_name || '', 'th'));
+    .sort((a, b) => (a.item_id || '').localeCompare(b.item_id || '', undefined, { numeric: true }));
   document.getElementById('pubList').innerHTML = rows.map(r => {
     const key = _pubKey(r.stock_type, r.item_id);
-    const expanded = _pubExpanded.has(key);
+    const active = _pubActiveKey === key;
     return `<div class="item-group ${r.low ? 'status-low' : 'status-ok'}">
-      <div class="item-card${expanded ? ' expanded' : ''}" onclick="pubToggleLots('${esc(r.stock_type)}','${esc(r.item_id)}')">
+      <div class="item-card${active ? ' active' : ''}" onclick="pubToggleLots('${esc(r.stock_type)}','${esc(r.item_id)}')">
         <span class="code">${esc(r.item_id)}</span>
         <span class="name">${esc(r.item_name)}</span>
         ${r.lot_count ? `<span class="badge text-bg-light border text-muted">${r.lot_count} ล็อต</span>` : ''}
         <span class="qty">${fmtQty(r.qty)}</span><span class="text-muted">${esc(r.unit)}</span>
         ${r.low ? '<span class="badge bg-danger">ติดลบ</span>' : ''}
-        <i class="fa-solid fa-chevron-down chevron"></i>
+        <i class="fa-solid fa-chevron-right"></i>
+        ${_pubLocChipsHTML(r)}
       </div>
-      ${expanded ? `<div class="lot-detail">${_pubLedgerHTML(r)}</div>` : ''}
     </div>`;
   }).join('') || '<div class="text-center text-muted py-4">ไม่พบรายการ</div>';
 }
