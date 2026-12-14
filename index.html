@@ -15678,9 +15678,13 @@ async function prodRecordPrint(id, combined = false) {
     const matched = (issAll || []).filter(r => r.RM_ID === b.RM_ID);
     let lotAlloc = _mergeLotAllocJs(matched.flatMap(r => Array.isArray(r.LotAlloc) ? r.LotAlloc : []));
     const isDed = b.MatType === 'FG' ? true : _isDeductAtProd(b.RM_ID);   // ส่วนประกอบ FG เบิกจริงเสมอ ไม่มีสูตร "Bulk ตามส่วนแบ่ง"
+    // ส่วนแบ่งของวัสดุ Bulk คำนวณจาก "ได้ทั้งหมด" (QtyGross) ไม่ใช่ "ของดี" สุทธิ (QtyProduced) — ผู้ใช้ชี้ 2026-12-14
+    // "ในใบน้อยกว่า ไม่นับยอดของเสีย": ของเสียเกิดขึ้นหลังปั้นลูก/ห่อผ้า/ใส่ถุง/ผูกเชือก/ใส่กล่องไปแล้วเสมอ วัตถุดิบ
+    // และแพ็คเกจจิ้งของลูกที่เสียก็ถูกใช้ไปจริงแล้วเหมือนลูกดี ใบจึงต้องนับรวมของเสียด้วยเสมอ ไม่ใช่แค่ของดี (เอกสาร
+    // เก่าก่อนมีคอลัมน์ QtyGross ให้ถอยไปใช้ QtyProduced แทน กันพังกับประวัติเก่า)
     let qty = isDed
       ? matched.reduce((s, r) => s + (parseFloat(r.QtyIssued) || 0), 0)
-      : (parseFloat(b.QtyPerUnit) || 0) * (h.QtyProduced || 0);
+      : (parseFloat(b.QtyPerUnit) || 0) * ((h.QtyGross ?? h.QtyProduced) || 0);
     // ส่วนแบ่งของวัสดุ Bulk ที่เป็นแพ็คเกจจิ้ง/วัสดุสิ้นเปลือง (นับเป็นชิ้น) ปัดขึ้นเป็นจำนวนเต็มเสมอ (ผู้ใช้ขอ
     // 2026-12-11 "กล่องนาฬิกาทรงกลม ตัดเป็นเศษ" — เดิมคำนวณตรงๆ จากสูตร×ยอดผลิต ไม่ได้ปัดแบบหน้าเบิกเข้าไลน์
     // ผลิต (_issueQtyRound) เลยออกมาเป็นเศษ เช่น 14.4125 ทั้งที่จริงตัดเป็นกล่องเต็มเสมอ — รับทราบว่าถ้ามีหลาย
