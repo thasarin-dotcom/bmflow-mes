@@ -18809,19 +18809,23 @@ function packboxRecalc() {
   remWrap.style.display = remainderBox ? '' : 'none';
 }
 // เลขที่กล่อง = CT-ลำดับ/yymmdd (วันที่แพ็ค) — ลำดับนับใหม่ทุกวัน (เหมือน Lot รับกลับจากการเตรียม RED-yymmdd-NN)
-// จองแบบ atomic ฝั่ง DB ผ่าน next_box_ids() ก่อน (migration_2026-10-11_atomic_id_seq_part2.sql, จองได้ทีเดียว
-// หลายเลขพร้อมกัน) ถ้ายังไม่รัน SQL ค่อย fallback เป็นวิธีเดิม
+// เดิมจองแบบ atomic ฝั่ง DB ผ่าน next_box_ids() (migration_2026-10-11_atomic_id_seq_part2.sql, sequence เดินหน้า
+// อย่างเดียว) — ผู้ใช้เจอจริง 2026-12-17 "ลบแล้วเพิ่มใหม่ เลขไม่กลับมาเติมช่องว่าง วิ่งต่อเรื่อยๆ" (ลบ CT-43 แล้ว
+// เพิ่มใหม่ได้ CT-45 ค้างช่องว่าง CT-43 ไปตลอด เพราะ sequence ไม่มองย้อนกลับไปดูเลขที่ถูกลบเลย) ผู้ใช้เลือกเปลี่ยน
+// มาคำนวณจากเลขที่มีอยู่จริงในตาราง (เติมช่องว่างอัตโนมัติ) แทน โดยรับทราบแลกกับความเสี่ยงชนกันเล็กน้อยถ้า 2 คน
+// กดแพ็คกล่องพร้อมกันพอดี (ไม่ atomic เหมือนเดิมอีกต่อไป) — เลิกเรียก next_box_ids() RPC ไปเลย ไม่ใช่แค่ fallback
 async function _nextBoxIds(n, dateStr) {
   const ymd = _genLotForDate(dateStr);
-  const { data: rpcData, error: rpcErr } = await _sb.rpc('next_box_ids', { p_n: n, p_ymd: ymd });
-  if (!rpcErr) return rpcData;
-  if (rpcErr.code !== 'PGRST202') console.error(rpcErr);
   const suffix = `/${ymd}`;
   const { data } = await _sb.from('pack_boxes').select('Box_ID').like('Box_ID', `CT-%${suffix}`);
   const re = new RegExp(`^CT-(\\d+)${suffix.replace('/', '\\/')}$`);
-  let max = Math.max(0, ...(data || []).map(r => (r.Box_ID.match(re) || [])[1]).filter(Boolean).map(Number));
+  const used = new Set((data || []).map(r => Number((r.Box_ID.match(re) || [])[1])).filter(Boolean));
   const ids = [];
-  for (let i = 0; i < n; i++) { max++; ids.push(`CT-${String(max).padStart(2, '0')}${suffix}`); }
+  let next = 1;
+  while (ids.length < n) {
+    if (!used.has(next)) { ids.push(`CT-${String(next).padStart(2, '0')}${suffix}`); used.add(next); }
+    next++;
+  }
   return ids;
 }
 async function packboxModalSave() {
