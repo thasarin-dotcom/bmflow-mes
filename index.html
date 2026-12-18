@@ -6269,6 +6269,12 @@ async function rmMasterLoad() {
   _rmMasterCache = await sbRun(_sb.from('rm_master').select('*').order('RM_Name'), 'โหลดวัตถุดิบ') || [];
   if (!_vendorCache.length) _vendorCache = await sbRun(_sb.from('vendors').select('*'), 'โหลดผู้ส่งมอบ') || [];
   if (!_vendorItemsCache.length) _vendorItemsCache = await sbRun(_sb.from('vendor_items').select('*'), 'โหลดรายการที่ส่งมอบได้') || [];
+  // ไว้คำนวณคอลัมน์ "ราคาเฉลี่ยปัจจุบัน" (_rmAvgCost อ่านจาก _rmLotCache) — หน้านี้ไม่เคยโหลดล็อตมาก่อนเลย ถ้าไม่
+  // โหลดตรงนี้ คอลัมน์ราคาจะว่างสำหรับทุกคนที่ยังไม่เคยเปิดหน้า BOM/Stock มาก่อนในเซสชันเดียวกัน (ผู้ใช้เจอจริง
+  // 2026-12-18 — ไม่ใช่บั๊ก RLS เห็นต่างตาม role แต่เป็นเรื่อง cache ยังไม่โหลด ไม่เกี่ยวกับ role เลย ทุกคนเห็นได้
+  // เหมือนกันหมดตามที่ผู้ใช้ต้องการ) ไม่ใช่ข้อมูลอ่อนไหวแบบหน้า "เบิกเบ็ดเตล็ด" ที่ตั้งใจจำกัดเฉพาะแอดมิน
+  if (!_rmLotCache.length) await rmLotLoad();
+  await _loadRmPriceMap();
   rmMasterRenderTable();
 }
 // แสดงเวนเดอร์ทุกรายที่ผูกไว้กับรหัสนี้ผ่าน Vendor Master (vendor_items) แทนช่อง Supplier เดิมที่เก็บได้แค่ชื่อเดียว
