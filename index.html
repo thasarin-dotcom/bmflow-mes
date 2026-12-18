@@ -2067,7 +2067,7 @@ td.empty-cell { white-space: normal !important; }
       <option value="">-- ทุกซัพพลายเออร์ --</option><!-- ตัวเลือกเติมโดย _rmMasterFillSuppliers() -->
     </select></div>
     <div class="scroll-content"><div class="glass-card"><div class="table-responsive"><table class="table table-hover mb-0">
-      <thead><tr><th>รหัส</th><th>ชื่อรายการ</th><th>หมวดหมู่</th><th>หน่วย</th><th>สต็อกขั้นต่ำ</th><th>ซัพพลายเออร์</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead>
+      <thead><tr><th>รหัส</th><th>ชื่อรายการ</th><th>หมวดหมู่</th><th>หน่วย</th><th>สต็อกขั้นต่ำ</th><th>ราคาเฉลี่ยปัจจุบัน</th><th>ซัพพลายเออร์</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead>
       <tbody id="rmMasterTableBody"></tbody>
     </table></div></div></div>
   </div>
@@ -2739,6 +2739,18 @@ td.empty-cell { white-space: normal !important; }
           <div class="col-4">
             <label class="form-label">Supplier</label>
             <input id="rmm-supplier" class="form-control">
+          </div>
+          <div class="col-4">
+            <label class="form-label">ราคาเฉลี่ยปัจจุบัน (ตั้งเอง)</label>
+            <div class="input-group">
+              <input id="rmm-avgcost" type="number" step="any" min="0" class="form-control" oninput="_rmmAvgCostTouched()">
+              <span class="input-group-text">฿</span>
+            </div>
+            <div class="form-text" style="font-size:.72rem" id="rmm-avgcost-hint"></div>
+          </div>
+          <div class="col-4">
+            <label class="form-label">วันที่บันทึก</label>
+            <input id="rmm-avgcost-date" type="date" class="form-control">
           </div>
           <div class="col-12">
             <label class="form-label">หมายเหตุ</label>
@@ -6218,6 +6230,14 @@ function _rmAcctPayload() {
   const v = document.getElementById('rmm-acct').value.trim() || null;
   return _rmMasterCache.some(r => 'AcctCode' in r) || v ? { AcctCode: v } : {};
 }
+// "ราคาเฉลี่ยปัจจุบัน (ตั้งเอง)" — ส่งเฉพาะเมื่อมีคอลัมน์แล้ว (ยังไม่รัน migration_2026-12-18_rm_master_avgcost.sql
+// = ไม่ส่ง กันบันทึกทั้งแถวพัง) ล้างวันที่ทิ้งถ้าล้างราคาทิ้งด้วย (ไม่ให้ค้างวันที่ไว้โดยไม่มีราคาคู่กัน)
+function _rmmAvgCostPayload() {
+  if (!_rmMasterCache.some(r => 'ManualAvgCost' in r)) return {};
+  const price = document.getElementById('rmm-avgcost').value;
+  const v = price === '' ? null : parseFloat(price);
+  return { ManualAvgCost: v, ManualAvgCostDate: v == null ? null : (document.getElementById('rmm-avgcost-date').value || null) };
+}
 // "ตัดตามวันแพ็คกล่อง" — ส่งเฉพาะเมื่อมีคอลัมน์แล้ว (ยังไม่รัน SQL = ไม่ส่ง กันบันทึกทั้งแถวพัง) และเป็นหมวดแพ็คเกจจิ้ง
 function _rmCutPackPayload() {
   if (!_rmMasterCache.some(r => 'CutAtPack' in r)) return {};
@@ -6287,11 +6307,14 @@ function rmMasterRenderTable() {
     const targetsHtml = !targets.length ? '' : `<div class="small mt-1"><i class="fa-solid fa-triangle-exclamation me-1 text-warning"></i>ต้องเตรียมก่อนใช้ →
       ${targets.map(t => `<span class="badge bg-light text-primary border me-1" style="cursor:pointer" onclick="rmMasterOpenForm('${esc(t.RM_ID)}')" title="${esc((t.PrepSteps||[]).map(s=>s.step).join(' → ') || 'ยังไม่ได้ตั้งขั้นตอน')}">${esc(t.RM_Name)}${t.Category === CAT_DRY ? ' (แห้ง)' : ''}</span>`).join('')}
       </div>`;
-    return `<tr><td>${esc(r.RM_ID)}${r.AcctCode ? `<div class="small text-muted" title="รหัสที่พิมพ์บนใบส่งบัญชี">บัญชี: ${esc(r.AcctCode)}</div>` : ''}</td><td>${esc(r.RM_Name)}</td><td>${catBadge(r.Category)}${r.SourceRM_ID ? `<div class="small text-muted">${r.Category === CAT_DRY ? 'อบจาก' : 'ทำจาก'} ${esc(_rmMasterCache.find(x => x.RM_ID === r.SourceRM_ID)?.RM_Name || r.SourceRM_ID || '—')} · สูญเสีย ${_bomFmtQty(_bomScrapTotal(r.PrepSteps))}%</div>` : ''}${targetsHtml}</td><td>${esc(r.Unit)}</td><td>${_qtyFmtByCat(r.MinStock ?? 0, r.Category)}</td><td>${_rmVendorNamesHtml(r)}</td><td>${esc(r.Note||'')}</td>
+    const avg = _rmAvgCostDisplay(r);
+    const avgHtml = avg.price == null ? '<span class="text-muted">—</span>'
+      : `${_fmtBaht(avg.price)} ฿${avg.manual ? ' <span class="badge bg-light text-muted border" style="font-size:.65rem" title="ยังไม่เคยรับของแบบมีราคาเข้ามาเลย ใช้ราคาที่ตั้งไว้ล่วงหน้าแทน">ตั้งเอง</span>' : ''}${avg.date ? `<div class="small text-muted">${esc(fmtDate(avg.date))}</div>` : ''}`;
+    return `<tr><td>${esc(r.RM_ID)}${r.AcctCode ? `<div class="small text-muted" title="รหัสที่พิมพ์บนใบส่งบัญชี">บัญชี: ${esc(r.AcctCode)}</div>` : ''}</td><td>${esc(r.RM_Name)}</td><td>${catBadge(r.Category)}${r.SourceRM_ID ? `<div class="small text-muted">${r.Category === CAT_DRY ? 'อบจาก' : 'ทำจาก'} ${esc(_rmMasterCache.find(x => x.RM_ID === r.SourceRM_ID)?.RM_Name || r.SourceRM_ID || '—')} · สูญเสีย ${_bomFmtQty(_bomScrapTotal(r.PrepSteps))}%</div>` : ''}${targetsHtml}</td><td>${esc(r.Unit)}</td><td>${_qtyFmtByCat(r.MinStock ?? 0, r.Category)}</td><td>${avgHtml}</td><td>${_rmVendorNamesHtml(r)}</td><td>${esc(r.Note||'')}</td>
     <td><button class="btn btn-sm btn-outline-primary me-1" onclick="rmMasterOpenForm('${r.RM_ID}')" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
     <button class="btn btn-sm btn-outline-danger" onclick="rmMasterDelete('${r.RM_ID}')" title="ลบ"><i class="fa-solid fa-trash"></i></button></td></tr>`;
   }).join('')
-    || '<tr><td colspan="8" class="text-center text-muted py-3">ยังไม่มีข้อมูล</td></tr>';
+    || '<tr><td colspan="9" class="text-center text-muted py-3">ยังไม่มีข้อมูล</td></tr>';
 }
 let _rmMasterEditId = null;
 function rmMasterOpenForm(id) {
@@ -6308,6 +6331,9 @@ function rmMasterOpenForm(id) {
   document.getElementById('rmm-unit').value = row?.Unit || 'กรัม';
   document.getElementById('rmm-min').value = row?.MinStock ?? '';
   document.getElementById('rmm-supplier').value = row?.Supplier || '';
+  document.getElementById('rmm-avgcost').value = row?.ManualAvgCost ?? '';
+  document.getElementById('rmm-avgcost-date').value = row?.ManualAvgCostDate || '';
+  _rmmAvgCostHint(row);
   document.getElementById('rmm-note').value = row?.Note || '';
   document.getElementById('rmm-acct').value = row?.AcctCode || '';
   document.getElementById('rmm-acct').dataset.auto = '';
@@ -6334,6 +6360,22 @@ function rmMasterOpenForm(id) {
   }
   rmMasterTogglePrep();
   bootstrap.Modal.getOrCreateInstance(document.getElementById('rmMasterModal')).show();
+}
+// คำใบ้ใต้ช่อง "ราคาเฉลี่ยปัจจุบัน (ตั้งเอง)" — บอกให้รู้ว่าค่านี้เป็นแค่ fallback: ถ้ามีล็อตจริงที่ทราบราคาอยู่แล้ว
+// (_rmAvgCost ไม่ null) ราคาที่กรอกในช่องนี้จะไม่ถูกใช้โชว์ในตารางหลัก (ตารางจะใช้ราคาจากล็อตจริงแทนเสมอ)
+function _rmmAvgCostHint(row) {
+  const hint = document.getElementById('rmm-avgcost-hint');
+  if (!row) { hint.textContent = 'ใช้เฉพาะตอนยังไม่เคยรับของแบบมีราคาเลย — พอรับของจริงเข้ามา ระบบจะคำนวณราคาเฉลี่ยจากล็อตจริงแทนเองอัตโนมัติ'; return; }
+  const live = _rmAvgCost(row.RM_ID);
+  hint.textContent = live != null
+    ? `มีล็อตจริงที่ทราบราคาอยู่แล้ว (เฉลี่ย ${_fmtBaht(live)} ฿) — ตารางหลักจะโชว์ราคานี้แทน ค่าที่ตั้งเองจะไม่ถูกใช้`
+    : 'ยังไม่เคยรับของแบบมีราคาเลย — ตารางหลักจะโชว์ราคาที่ตั้งเองนี้ไปก่อน จนกว่าจะมีการรับของจริงแบบใส่ราคา';
+}
+// ล้างวันที่อัตโนมัติเป็นวันนี้ตอนเริ่มกรอกราคาครั้งแรก (ช่องวันที่ยังว่างอยู่) ให้ไม่ต้องกรอกเองทุกครั้ง แก้วันที่เองได้ตามปกติ
+function _rmmAvgCostTouched() {
+  const price = document.getElementById('rmm-avgcost').value;
+  const dateInput = document.getElementById('rmm-avgcost-date');
+  if (price && !dateInput.value) dateInput.value = _moCalDateStr(new Date());
 }
 // ขั้นตอนตั้งต้นตามปลายทาง: อบเป็นของแห้ง = คัด ล้าง อบ · พร้อมผลิต = คัด ล้าง อบ บด ย่อย
 const PREP_DEFAULT_STEPS_DRY = ['คัด', 'ล้าง', 'อบ'];
@@ -6432,6 +6474,7 @@ async function rmMasterModalSave() {
     RM_ID: _rmMasterEditId || rmId, RM_Name: name, Category: cat,
     Unit: document.getElementById('rmm-unit').value || 'กรัม', MinStock: parseFloat(document.getElementById('rmm-min').value) || 0,
     Supplier: document.getElementById('rmm-supplier').value.trim() || null, Note: document.getElementById('rmm-note').value.trim() || null,
+    ..._rmmAvgCostPayload(),
     ..._rmAcctPayload(),
     ..._rmCutPackPayload(),
     ..._rmDeductProdPayload(),
@@ -7093,6 +7136,23 @@ function _rmAvgCost(rmId) {
   _lotsFefo(rmId).forEach(l => { const p = _rmLotPrice(l); if (p != null) { value += p * l.Qty; pricedQty += l.Qty; } });
   return pricedQty > 0 ? value / pricedQty : null;
 }
+// วันที่ของล็อตล่าสุด (ที่ยังเหลืออยู่และทราบราคา) ที่ป้อนเข้าไปในค่าเฉลี่ยของ _rmAvgCost — ไว้โชว์ "วันที่บันทึก"
+// คู่กับราคาเฉลี่ยในหน้า "ข้อมูลวัตถุดิบ/แพ็คเกจจิ้ง" (ดู _rmAvgCostDisplay) null = ไม่มีล็อตแบบนั้นเลย
+function _rmAvgCostDate(rmId) {
+  let max = null;
+  _lotsFefo(rmId).forEach(l => { if (_rmLotPrice(l) != null && l.ReceiveDate && (!max || l.ReceiveDate > max)) max = l.ReceiveDate; });
+  return max;
+}
+// ราคาเฉลี่ยปัจจุบัน + วันที่บันทึก ที่โชว์ในหน้า "ข้อมูลวัตถุดิบ/แพ็คเกจจิ้ง" (ผู้ใช้ขอ 2026-12-18) — ใช้ราคาเฉลี่ย
+// ถ่วงน้ำหนักจากล็อตที่เหลืออยู่จริงก่อนเสมอ (_rmAvgCost, อัปเดตอัตโนมัติทุกครั้งที่รับของใหม่เข้ามา ไม่ต้องทำอะไร
+// เพิ่ม) ถ้ายังไม่เคยรับของแบบมีราคาเลย (คืน null) ค่อย fallback ไปใช้ราคาที่กรอกตั้งเอง (rm_master.ManualAvgCost/
+// ManualAvgCostDate — ตั้งไว้ล่วงหน้าได้ก่อนมีการรับของจริง) manual:true = กำลังโชว์ค่าตั้งเอง ไม่ใช่ค่าจริงจากล็อต
+function _rmAvgCostDisplay(r) {
+  const live = _rmAvgCost(r.RM_ID);
+  if (live != null) return { price: live, date: _rmAvgCostDate(r.RM_ID), manual: false };
+  if (r.ManualAvgCost != null) return { price: r.ManualAvgCost, date: r.ManualAvgCostDate, manual: true };
+  return { price: null, date: null, manual: false };
+}
 // วัตถุดิบอื่นที่ "ชื่อเดียวกัน" กับ rmId (ต่างกันแค่คนละรหัส/คนละซัพพลายเออร์ เช่น ขมิ้นสด SPF005-ตลาดไท กับ
 // SPF011-อ่างทอง) — ไม่มีคอลัมน์ผูกกลุ่มจริงจังในข้อมูล (schema ไม่ได้ออกแบบมาแบบนั้น) จับคู่ด้วยชื่อ+หมวดหมู่
 // ตรงกันเป๊ะแทน (วิธีเดียวกับที่ bomSearchMaterial ใช้แยกรายการซ้ำชื่อในดรอปดาวน์อยู่แล้ว) เรียงตามสต็อกคงเหลือ
@@ -7155,9 +7215,11 @@ function _bomFgReachesTarget(fromFgId, targetFgId, visited) {
   return _bomCache.some(b => b.FG_ID === fromFgId && b.MatType === 'FG' && _bomFgReachesTarget(b.RM_ID, targetFgId, visited));
 }
 function _bomCatBadge(cat) { return catBadge(cat); }
-// ปริมาณวัตถุดิบ "ใช้ต่อ 1 หน่วย" ในตารางสูตร (BOM) แสดงทศนิยม 5 ตำแหน่งคงที่ (ผู้ใช้ขอ 2026-10-14) — ปริมาณต่อลูกเล็กมาก (เช่น
-// 0.002 กก.) 3 ตำแหน่งแยกความต่างไม่ได้ แพ็คเกจจิ้งยังใช้รูปแบบเดิม ไม่เกี่ยวกับการปัดเศษตอนเบิกจริง (_rmFmtQty)
-function _bomRawQty5(n) { return (parseFloat(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 5, maximumFractionDigits: 5 }); }
+// ปริมาณวัตถุดิบ "ใช้ต่อ 1 หน่วย" ในตารางสูตร (BOM) แสดงทศนิยม 4 ตำแหน่งคงที่ (ผู้ใช้ขอ 2026-10-14 เป็น 5 ตำแหน่ง
+// ก่อน แล้วขอลดเหลือ 4 ตำแหน่ง 2026-12-18) — ปริมาณต่อลูกเล็กมาก (เช่น 0.002 กก.) 3 ตำแหน่งแยกความต่างไม่ได้
+// แพ็คเกจจิ้งยังใช้รูปแบบเดิม ไม่เกี่ยวกับการปัดเศษตอนเบิกจริง (_rmFmtQty) — ชื่อฟังก์ชันยังคงเดิม (เคยเป็น 5
+// ตำแหน่ง) เพื่อไม่ต้องไล่แก้ชื่อที่เรียกใช้ทุกจุด
+function _bomRawQty5(n) { return (parseFloat(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
 function _bomFmtQty(n) { return (parseFloat(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 4 }); }
 // จำนวนของหมวดวัตถุดิบ (สด/แห้ง/เคมี/พร้อมผลิต — ชั่งเป็นน้ำหนัก) ต้องขึ้นทศนิยม "3 ตำแหน่งเสมอ" ไม่ใช่แค่สูงสุด 4
 // แบบ _bomFmtQty เดิม (ผู้ใช้ขอ 2026-09-28) ต่างจากแพ็คเกจจิ้ง/FG ที่นับเป็นชิ้น/หน่วย ยังคงใช้ _bomFmtQty แบบผันแปรตามเดิม
