@@ -756,6 +756,10 @@ table.reqo-table.xdense td { padding: 2px 4px; font-size: 10px; }
 .ihist-page { font-family: 'Sarabun', sans-serif; color: #1e293b; width: 210mm; height: 297mm; box-sizing: border-box;
   background: #fff; margin: 0 auto 10px; box-shadow: 0 2px 10px rgba(0,0,0,.4); display: flex; flex-direction: column; }
 .ihist-half { height: 148.5mm; box-sizing: border-box; padding: 6mm 14mm; display: flex; flex-direction: column; font-size: 10.5px; overflow: hidden; }
+/* รายการวัตถุดิบเยอะเกินจะพอดีครึ่งหน้า (เช่นสูตรสมุนไพรผสมหลายตัว 10+ รายการ) → ตารางเกิน 148.5mm โดน overflow:hidden
+   ตัดแถวท้ายๆ หายไปเงียบๆ (ผู้ใช้เจอจริง 2026-12-19 MO 2026-073 มี 15 รายการ) — เคสแบบนี้พิมพ์เป็นหน้าเต็มแยกใบ
+   ต้นฉบับ/สำเนา คนละแผ่นแทน ไม่บังคับความสูง ปล่อยให้ไหลยาวได้ตามจริง (ดู _issueHistFullHTML) */
+.ihist-full { width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 10mm 14mm; display: flex; flex-direction: column; font-size: 10.5px; background: #fff; margin: 0 auto 10px; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .ihist-cut { text-align: center; border-top: 1px dashed #94a3b8; position: relative; height: 0; }
 .ihist-cut span { position: relative; top: -7px; display: inline-block; background: #fff; padding: 0 10px; font-size: 9px; color: #94a3b8; }
 .ihist-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--primary-blue); padding-bottom: 6px; margin-bottom: 8px; }
@@ -795,6 +799,10 @@ table.ihist-table .ihist-unit { color: #64748b; font-weight: 400; }
      ซ้ำอีก ไม่งั้นความสูงรวมเกิน 297mm ล้นไปหน้าที่ 2 เปล่าๆ (บั๊กเดียวกับที่เจอมาแล้วใน rrpt/prtp/reqo) */
   @page ihistreport { size: A4 portrait; margin: 0; }
   #ihist-print-root .ihist-page { page: ihistreport; box-shadow: none; margin: 0; }
+  /* .ihist-full ไม่ล็อกความสูงเป๊ะ 297mm เหมือน .ihist-page (ปล่อยไหลขึ้นหน้า 2 ได้ถ้ารายการเยอะจริงๆ) — ใช้
+     page-break-after คั่นต้นฉบับ/สำเนาแทนเส้นตัด เพราะคนละแผ่นกันอยู่แล้ว ไม่ใช่ครึ่งบน/ล่างของแผ่นเดียว */
+  #ihist-print-root .ihist-full { page: ihistreport; box-shadow: none; margin: 0; page-break-after: always; }
+  #ihist-print-root .ihist-full:last-of-type { page-break-after: auto; }
   table.ihist-table th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 /* ใบบันทึกผลิต (prp) — สรุปผลผลิตจริง 1 Prod_ID ต่อ 1 ใบ สำหรับส่งบัญชีบันทึกข้อมูล (2026-10-08 ผู้ใช้ขอ
@@ -13760,7 +13768,7 @@ async function issueHistPrint(gi) {
   window.addEventListener('afterprint', done);
   window.print();
 }
-function _issueHistHalfHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel) {
+function _issueHistBodyHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel) {
   const recvDates = [...new Set(fgRecv.map(r => r.ReceiveDate).filter(Boolean))].sort();
   const prodLots = [...new Set(prodRecs.map(p => p.ProdLot).filter(Boolean))];
   // เรียงตามรหัส (RM_ID) เสมอ ไม่ว่าจะเป็นวัตถุดิบเดิมในสูตรหรือรายการที่เพิ่มทีหลังผ่าน "เบิกเพิ่ม" — แยก
@@ -13779,8 +13787,7 @@ function _issueHistHalfHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel) {
       <td class="ihist-unit">${esc(h.Unit || '')}</td>
       <td class="ihist-item">${Array.isArray(h.LotAlloc) && h.LotAlloc.length ? _lotAllocText(h.LotAlloc, CAT_RAW_ALL.includes(hCat) ? _rmFmtQty : _bomFmtQty, false) : '-'}</td></tr>`;
   }).join('');
-  return `<div class="ihist-half">
-    <div class="ihist-head">
+  return `<div class="ihist-head">
       <div class="ihist-head-left"><img src="assets/logo-blooming.webp" alt="Blooming Company Limited">
         <div class="ihist-company"><b>Blooming Company Limited</b><br>BLM Herbal — Production</div></div>
       <div><div class="ihist-title">เอกสารเบิกผลิตแบบย่อ<span class="ihist-copy-label">${esc(copyLabel)}</span><div style="font-size:11px;font-weight:600;color:#64748b">Production Issue Summary</div></div><div class="ihist-no">${(() => { const li = [...new Set(g.rows.map(h => h.DocNo).filter(Boolean))].sort(); return li.length ? `LI No: ${esc(li.join(', '))} · MO ${esc(g.moId)}` : `MO No: ${esc(g.moId)}`; })()}</div></div>
@@ -13804,10 +13811,20 @@ function _issueHistHalfHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel) {
       <div><div class="role">ผู้อนุมัติ</div><div class="sigspace"></div><div class="sigline">ลายเซ็น</div><div class="dateline">วันที่ .......... / .......... / ..........</div></div>
       <div><div class="role">ผู้รับเอกสาร (บัญชี)</div><div class="sigspace"></div><div class="sigline">ลายเซ็น</div><div class="dateline">วันที่ .......... / .......... / ..........</div></div>
     </div>
-    <div class="ihist-footer">พิมพ์เมื่อ ${fmtDateLong(todayStr())} โดย ${esc(_currentUser?.name || _currentUser?.email || '-')}</div>
-  </div>`;
+    <div class="ihist-footer">พิมพ์เมื่อ ${fmtDateLong(todayStr())} โดย ${esc(_currentUser?.name || _currentUser?.email || '-')}</div>`;
+}
+function _issueHistHalfHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel) {
+  return `<div class="ihist-half">${_issueHistBodyHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel)}</div>`;
+}
+// เคสรายการวัตถุดิบเยอะ (10+ รายการ) ที่ไม่พอครึ่งหน้า — คนละแผ่นเต็มต่อสำเนาแทน (ดูคอมเมนต์ที่ .ihist-full)
+function _issueHistFullHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel) {
+  return `<div class="ihist-full">${_issueHistBodyHTML(g, mo, fg, rmMap, prodRecs, fgRecv, copyLabel)}</div>`;
 }
 function _issueHistPrintHTML(g, mo, fg, rmMap, prodRecs, fgRecv) {
+  // 10+ รายการวัตถุดิบ = เกินพอดีครึ่งหน้าแน่ (วัดจากเคสจริง 15 รายการที่ล้น) → พิมพ์เต็มหน้าแยกใบแทน
+  if (g.rows.length > 10) {
+    return _issueHistFullHTML(g, mo, fg, rmMap, prodRecs, fgRecv, 'ต้นฉบับ') + _issueHistFullHTML(g, mo, fg, rmMap, prodRecs, fgRecv, 'สำเนา');
+  }
   return `<div class="ihist-page">${_issueHistHalfHTML(g, mo, fg, rmMap, prodRecs, fgRecv, 'ต้นฉบับ')}<div class="ihist-cut"><span><i class="fa-solid fa-scissors"></i> ตัดตามรอยประ</span></div>${_issueHistHalfHTML(g, mo, fg, rmMap, prodRecs, fgRecv, 'สำเนา')}</div>`;
 }
 // ปุ่มแก้ "วันที่เบิก" ของทั้ง MO ในครั้งเดียว (แทนการแก้ทีละแถว 11 ครั้ง) — ผู้ใช้ขอ 2026-10-03
